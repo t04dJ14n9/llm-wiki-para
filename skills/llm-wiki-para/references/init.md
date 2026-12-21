@@ -15,7 +15,7 @@ What init creates: folders (inbox, assets, projects, areas, resources/notes, arc
 
 ## Root catalog
 
-`init` creates the OKF root frontmatter and the first catalog. When updating an existing vault, preserve any useful introductory text in `README.md` before running `kb.py index`. That command replaces the full body of `index.md` with a directory-by-directory list of every typed Markdown file. Maps and indexes start at level two, without a repeated title or a generated comment. See [catalog and folder indexes](conventions.md#catalog-and-folder-indexes).
+`init` creates the OKF root frontmatter and the first catalog. When updating an existing vault, preserve any useful introductory text in `README.md` before running `kb.py index`. That command replaces the full body of `index.md` with a catalog of every typed Markdown file under nested folder headings. Maps and indexes start at level two, without a repeated title or a generated comment. See [catalog and folder indexes](conventions.md#catalog-and-folder-indexes).
 
 ## Map size
 
@@ -38,16 +38,15 @@ Init merges these keys into `.vscode/settings.json` and leaves any value already
   "explorer.fileNesting.enabled": true,
   "explorer.fileNesting.expand": false,
   "explorer.fileNesting.patterns": { "index.md": "*.md", "AGENTS.md": "index.md" },
-  "files.exclude": { "index.md": { "when": "AGENTS.md" } },
   "lumiere.markdown.links.folderNote": "index.md",
   "search.exclude": { "assets/**": true, "archives/**": true, ".obsidian/**": true,
                       ".wiki/**": true, ".vscode/**": true, ".git/**": true }
 }
 ```
 
-- In VS Code Explorer, `AGENTS.md`, `README.md` and other root Markdown files stay visible. The reverse nesting rule keeps these files outside the collapsed group. The conditional exclusion hides the root `index.md` in Explorer while keeping it on disk for OKF. Open it with a direct link.
+- In VS Code Explorer, the reverse nesting rule keeps `AGENTS.md`, `index.md` and `README.md` visible together at the root. If an existing workspace hides the catalog with the conditional `files.exclude` rule for `index.md` next to `AGENTS.md`, remove that one exclusion.
 - Inside a notes folder, expand `index.md` to see the other Markdown files. PDFs, images and folders remain separate. The nesting exception matches a sibling `AGENTS.md` by name, so keep that rules file at the root.
-- If nesting is disabled or a custom rule conflicts with either part of the root layout, `init` leaves the pair out and preserves your values.
+- If nesting is disabled or a custom nesting rule conflicts with the root layout, `init` keeps your values.
 - **Folder links:** with the Lumière extension, a link to a folder (`/projects/reading/`) opens that folder's `index.md`. Other editors ignore the key.
 - **Search:** search and quick open cover live notes only. Originals in `/assets/`, archived projects and areas, and tool folders stay out. `search.exclude` only lists folders to skip, so `inbox/` stays searchable for drops waiting to be ingested. To find an archived note or an original, turn off "Use Exclude Settings and Ignore Files" (the gear icon) in the search panel.
 - **Optional:** `"explorer.sortOrder": "filesFirst"` lists `index.md` above a folder's subfolders. llm-wiki-para doesn't set it, since it changes every folder's order. `files.watcherExclude` is not set either, so the explorer still shows new attachments as they land.

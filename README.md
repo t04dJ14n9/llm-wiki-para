@@ -58,13 +58,13 @@ vault/
 └── daily/               Optional plans and review prompts
 ```
 
-**Find a file.** The root `index.md` lists every Markdown file with a nonempty `type`, including secondary extracts, daily notes, archives and typed inbox entries. Each directory has its own section. Search by filename or description. `kb.py index` keeps the OKF frontmatter and replaces the entire body. Keep any introduction in `README.md`. Use `kb.py index --check` to see what needs rebuilding.
+**Find a file.** The root `index.md` lists every Markdown file with a nonempty `type`, including secondary extracts, daily notes, archives and typed inbox entries. Expand a folder in Outline to see its projects and their nested note folders. Search by filename or description. `kb.py index` keeps the OKF frontmatter and replaces the entire body. Keep any introduction in `README.md`. Use `kb.py index --check` to see what needs rebuilding.
 
 **Browse by subject.** Open `moc.md` in the editor’s Outline. Each heading is a topic, with smaller topics nested beneath it. A Kubernetes map might branch into networking and the control plane. The same layout works for shared resources and for each active or archived project.
 
-In VS Code Explorer, `AGENTS.md` and `README.md` stay visible at the root while notes fold under their folder’s `index.md`.
+In VS Code Explorer, `AGENTS.md`, `README.md` and `index.md` stay visible at the root. The catalog mirrors the directory tree. For example, a project’s notes appear under `projects/` → `study/` → `notes/`.
 
-The generated `notes/index.md` follows the map’s order and lists each note once. `kb.py check` warns when a section has more than 20 direct entries. Set `moc_group_limit` in `.wiki/kb.yaml` to change that threshold. The pre-commit hook rebuilds indexes and checks staged edits.
+Keep the project directory, each project index and even short lists of notes. A folder such as `resources/` needs only its map and the `notes/` subfolder. The generator skips redundant indexes in these folders. The generated `notes/index.md` follows the map’s order and lists each note once. `kb.py check` warns when a section has more than 20 direct entries. Set `moc_group_limit` in `.wiki/kb.yaml` to change that threshold. The pre-commit hook rebuilds indexes and checks staged edits.
 
 **Keep the history readable.** Project logs grow in order. Git records revisions, and session sync only fast-forwards clean vaults. The optional [daily](skills/llm-wiki-para-daily/SKILL.md) and [review](skills/llm-wiki-para-review/SKILL.md) skills bring earlier material back for recall.
 

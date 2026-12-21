@@ -100,12 +100,13 @@ class TestInit(KbCase):
         v = self.init()
         for rel in ("index.md", "AGENTS.md", ".wiki/kb.yaml", ".gitattributes", ".gitignore",
                     ".obsidian/app.json", ".markdownlint-cli2.jsonc", ".wiki/clipper/kb-web-page.json", "projects/index.md",
-                    "resources/notes/index.md", "resources/moc.md", "areas/index.md", "daily/index.md"):
+                    "resources/moc.md", "areas/.gitkeep", "daily/.gitkeep", "archives/.gitkeep", "resources/notes/.gitkeep"):
             self.assertTrue((v / rel).exists(), rel)
         self.assertTrue((v / "assets").is_dir())
         self.assertFalse((v / "resources/notes/assets").exists())
         self.assertNotIn("assets/", (v / "index.md").read_text(encoding="utf-8"))
-        self.assertFalse((v / "assets/index.md").exists())
+        for rel in ("assets", "areas", "daily", "archives", "resources", "resources/notes"):
+            self.assertFalse((v / rel / "index.md").exists(), rel)
         self.assertFalse((v / "wiki/index.md").exists())
         self.assertFalse((v / "inbox/index.md").exists())
         idx = (v / "index.md").read_text(encoding="utf-8")
@@ -123,7 +124,7 @@ class TestInit(KbCase):
         vs = json.loads((v / ".vscode/settings.json").read_text(encoding="utf-8"))
         self.assertTrue(vs["explorer.fileNesting.enabled"])
         self.assertEqual(vs["explorer.fileNesting.patterns"], {"index.md": "*.md", "AGENTS.md": "index.md"})
-        self.assertEqual(vs["files.exclude"], {"index.md": {"when": "AGENTS.md"}})
+        self.assertNotIn("files.exclude", vs)
         self.assertIs(vs["explorer.fileNesting.expand"], False)
         self.assertEqual(vs["lumiere.markdown.links.folderNote"], "index.md")
         self.assertTrue(vs["search.exclude"]["assets/**"])
@@ -180,7 +181,7 @@ class TestInit(KbCase):
         self.assertEqual(vs["explorer.fileNesting.patterns"], {
             "index.md": "*.md", "AGENTS.md": "index.md", "*.ts": "$(capture).js",
         })
-        self.assertEqual(vs["files.exclude"], {"**/*.tmp": True, "index.md": {"when": "AGENTS.md"}})
+        self.assertEqual(vs["files.exclude"], {"**/*.tmp": True})
         self.assertTrue((v / "AGENTS.md").is_file())
         self.assertEqual((v / "README.md").read_text(encoding="utf-8"), "# My vault\n")
         self.assertIn("okf_version", (v / "index.md").read_text(encoding="utf-8"))
@@ -188,7 +189,7 @@ class TestInit(KbCase):
 
     def test_user_explorer_overrides_do_not_get_half_the_root_layout(self):
         for number, override in enumerate([
-            {"files.exclude": {"index.md": False}},
+            {"explorer.fileNesting.patterns": {"index.md": "readme.md"}},
             {"explorer.fileNesting.patterns": {"AGENTS.md": "custom.md"}},
             {"explorer.fileNesting.enabled": False},
         ]):
@@ -533,6 +534,86 @@ class TestCheck(KbCase):
 
 
 class TestIndex(KbCase):
+    def test_keep_small_note_lists_and_drop_navigation_only_indexes(self):
+        v = self.init()
+        self.write(v, "projects/p/overview.md", note("Project", "P", "Project."))
+        self.write(v, "projects/p/notes/a.md", note("Report", "A", "One report."))
+        self.write(v, "archives/done/overview.md", note("Project", "Done", "Archived."))
+        self.write(v, "resources/notes/one.md", note("Note", "One", "One note."))
+        self.write(v, "topics/nested/one.md", note("Note", "Another", "Deep note."))
+        self.write(v, "topics/nested/inner/moc.md", note("MOC", "Map", "Subject list."))
+        self.write(v, "areas/a.md", note("Area", "A", "One area."))
+        self.write(v, "daily/2026-01-01.md", note("Daily", "Today", "One day."))
+        self.kb("index", cwd=v)
+        for rel in ("", "projects", "projects/p", "projects/p/notes", "archives/done",
+                    "resources/notes", "topics/nested", "areas", "daily"):
+            self.assertTrue((v / rel / "index.md").is_file(), rel)
+        for rel in ("resources", "archives", "topics", "topics/nested/inner"):
+            self.assertFalse((v / rel / "index.md").exists(), rel)
+        self.assertNotIn("inner/index.md", (v / "topics/nested/index.md").read_text(encoding="utf-8"))
+        catalog = (v / "index.md").read_text(encoding="utf-8")
+        self.assertIn("[moc](/resources/moc.md)", catalog)
+        self.assertIn("[one](/topics/nested/one.md)", catalog)
+        self.kb("index", "--check", cwd=v)
+        self.kb("check", cwd=v)
+
+    def test_retain_linked_folder_index_then_retire_it_without_touching_the_map(self):
+        v = self.init()
+        page = self.write(v, "areas/a.md", note("Area", "A", "Intro.", "[Browse](/resources/index.md)"))
+        m = v / "resources/moc.md"
+        before = m.read_bytes()
+        self.kb("index", cwd=v)
+        listing = v / "resources/index.md"
+        self.assertTrue(listing.exists())
+        page.write_text(note("Area", "A", "Intro.", "[Browse](/resources/moc.md)"), encoding="utf-8")
+        check = self.kb("index", "--check", cwd=v, ok=False)
+        self.assertIn("stale: resources/index.md (remove)", check.stdout)
+        self.assertTrue(listing.exists())
+        self.assertIn("resources/index.md: index is stale", self.kb("check", cwd=v, ok=False).stdout)
+        self.kb("check", "--fix", cwd=v)
+        self.assertFalse(listing.exists())
+        self.assertEqual(m.read_bytes(), before)
+        self.kb("index", "--check", cwd=v)
+        self.kb("check", cwd=v)
+        hand = self.write(v, "resources/index.md", "## A guide\n\nCurated material goes here.\n")
+        expected = hand.read_bytes()
+        self.kb("index", cwd=v)
+        self.assertEqual(hand.read_bytes(), expected)
+
+    @unittest.skipUnless(HAS_GIT, "needs git")
+    def test_retiring_a_folder_listing_preserves_unstaged_edits(self):
+        v = self.init()
+        self.write(v, "resources/extra.md", note("Guide", "Guide", "Welcome."))
+        self.git(v, "add", "resources/extra.md")
+        self.git(v, "commit", "-qm", "Add a guide")
+        listing = v / "resources/index.md"
+        self.assertTrue(listing.exists())
+        self.git(v, "rm", "-q", "resources/extra.md")
+        draft = "## My draft\n\nI am still writing this.\n"
+        listing.write_text(draft, encoding="utf-8")
+        result = self.kb("index", "--staged", "--check", cwd=v, ok=False)
+        self.assertIn("resources/index.md (remove)", result.stdout)
+        self.git(v, "commit", "-qm", "Remove the last direct note")
+        self.assertEqual(listing.read_text(encoding="utf-8"), draft)
+        self.assertEqual(self.git(v, "ls-files", "resources/index.md").stdout, "")
+        self.kb("index", "--staged", "--check", cwd=v)
+
+    @unittest.skipUnless(HAS_GIT, "needs git")
+    def test_last_note_removal_stages_deletion_and_preserves_new_unstaged_note(self):
+        v = self.init()
+        self.write(v, "areas/only.md", note("Area", "Only", "Scope."))
+        self.git(v, "add", "areas/only.md")
+        self.git(v, "commit", "-qm", "Add an area")
+        self.git(v, "rm", "-q", "areas/only.md")
+        draft = self.write(v, "areas/draft.md", note("Area", "Draft", "Local."))
+        self.kb("index", "--staged", "--git-add", cwd=v)
+        self.assertFalse((v / "areas/index.md").exists())
+        self.assertIn("areas/index.md", self.git(v, "diff", "--cached", "--name-only", "--diff-filter=D").stdout)
+        self.assertTrue(draft.exists())
+        self.kb("check", "--staged", cwd=v)
+        self.kb("index", cwd=v)
+        self.assertTrue((v / "areas/index.md").is_file())
+
     def test_map_subjects_group_formats_and_ignore_incidental_links(self):
         v = self.init()
         for slug, kind in [("a", "Article"), ("b", "Note"), ("c", "Report"), ("d", "Extract")]:
@@ -755,7 +836,11 @@ class TestIndex(KbCase):
 
 - [intro](/intro.md) - Introduction.
 
-## archives/old/notes/
+## archives/
+
+### old/
+
+#### notes/
 
 - [proof](/archives/old/notes/proof.md) - Archived.
 
@@ -771,12 +856,14 @@ class TestIndex(KbCase):
 
 - [typed](/inbox/typed.md) - Pending review.
 
-## projects/Study (A)/
+## projects/
+
+### Study (A)/
 
 - [moc](/projects/Study%20%28A%29/moc.md) - Topics.
 - [overview](/projects/Study%20%28A%29/overview.md) - Goal.
 
-## projects/Study (A)/notes/
+#### notes/
 
 - [result](/projects/Study%20%28A%29/notes/result.md) - Result.
 
@@ -784,13 +871,19 @@ class TestIndex(KbCase):
 
 - [moc](/resources/moc.md) - Shared subjects.
 
-## resources/notes/
+### notes/
 
 - [first](/resources/notes/first.md) - A study.
 - [secondary.pdf](/resources/notes/secondary.pdf.md) - Second file.
 - [unmapped](/resources/notes/unmapped.md) - No map entry.
 
-## z/nested/even/deeper/
+## z/
+
+### nested/
+
+#### even/
+
+##### deeper/
 
 - [last](/z/nested/even/deeper/last.md) - Custom subject.
 """)
@@ -802,6 +895,30 @@ class TestIndex(KbCase):
         self.kb("index", "--check", cwd=v)
         # The generated catalog must not make a note look linked by a person.
         self.assertIn("resources/notes/unmapped.md: orphan", self.kb("check", cwd=v).stdout)
+
+    def test_catalog_nests_siblings_and_keeps_deep_paths_in_the_outline(self):
+        v = self.init()
+        paths = [
+            "archives/experiment-2/notes/b.md",
+            "archives/experiment/notes/a.md",
+            "archives/experiment/overview.md",
+            "archives/experiment/notes/old/review/session/data.md",
+            "archives/experiment/notes/old/review/entry.md",
+            "archives/experiment/notes/old/trial/data.md",
+        ]
+        for path in paths:
+            self.write(v, path, note("Report", "Display", "Summary."))
+        self.kb("index", cwd=v)
+        text = (v / "index.md").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r"^#+ .+", text, re.M), [
+            "## archives/", "### experiment/", "#### notes/", "##### old/",
+            "###### review/", "###### review/session/", "###### trial/",
+            "### experiment-2/", "#### notes/", "## resources/",
+        ])
+        for path in paths:
+            self.assertEqual(text.count(f"](/{path})"), 1)
+        self.assertLess(text.index("[overview]"), text.index("#### notes/"))
+        self.kb("index", "--check", cwd=v)
 
     def test_root_requires_a_nonempty_type_and_uses_the_filename_for_each_label(self):
         v = self.init()
@@ -976,10 +1093,16 @@ class TestMv(KbCase):
             result = self.kb("check", "--vault", "personal", "--staged")
             self.assertNotIn("hand-written", result.stdout)
             self.kb("index", "--check", "--staged", cwd=v)
-            self.assertEqual((v / src).parent.joinpath("index.md").read_text(encoding="utf-8"), "Nothing here yet.\n")
-            self.assertIn(f"[a/](/{dst}/index.md)", (v / dst).parent.joinpath("index.md").read_text(encoding="utf-8"))
+            project_list = (v / "projects/index.md").read_text(encoding="utf-8")
+            self.assertFalse((v / "archives/index.md").exists())
+            if dst.startswith("projects/"):
+                self.assertIn(f"[a/](/{dst}/index.md)", project_list)
+            else:
+                self.assertEqual(project_list, "Nothing here yet.\n")
             root = (v / "index.md").read_text(encoding="utf-8")
-            self.assertIn(f"## {dst}/notes/", root)
+            self.assertIn(f"## {Path(dst).parent}/\n\n### a/", root)
+            self.assertIn("#### notes/", root)
+            self.assertNotIn(f"## {Path(src).parent}/\n", root)
             self.assertNotIn(f"/{src}/", root)
             self.assertIn("## Storage", (v / dst / "notes/index.md").read_text(encoding="utf-8"))
             log = v / dst / "tasks.md"
@@ -998,7 +1121,7 @@ class TestMv(KbCase):
         self.git(v, "add", ".")
         move = self.kb("mv", "projects/lab/notes/demo.md", "resources/notes/demo.md", cwd=v)
         self.assertNotIn("still mentions", move.stderr)
-        self.assertEqual((v / "projects/lab/notes/index.md").read_text(encoding="utf-8"), "Nothing here yet.\n")
+        self.assertFalse((v / "projects/lab/notes/index.md").exists())
         self.assertIn("[Demo](/resources/notes/demo.md)", (v / "resources/notes/index.md").read_text(encoding="utf-8"))
         self.assertEqual(custom.read_text(encoding="utf-8"), "## Read first\n\nSee [demo](/resources/notes/demo.md).\n")
         self.kb("index", "--check", "--staged", cwd=v)
@@ -1655,7 +1778,7 @@ class TestReviewFixes(KbCase):
         (v / "resources/notes/link.md").symlink_to(outside)
         self.kb("check", "--fix", "--vault", "personal", ok=None)
         self.assertEqual(outside.read_text(encoding="utf-8"), before)
-        self.assertNotIn("link.md", (v / "resources/notes/index.md").read_text(encoding="utf-8"))
+        self.assertFalse((v / "resources/notes/index.md").exists())
 
     @unittest.skipUnless(HAS_GIT, "needs git")
     def test_hook_indexes_only_what_is_staged(self):

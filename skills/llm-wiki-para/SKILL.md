@@ -38,7 +38,7 @@ If no session hook already reported a sync this session, run `kb.py sync --vault
 
 ## Search (progressive disclosure)
 
-Use the root `index.md` as a catalog of every typed Markdown file. Search it by directory or filename, then read only the folder indexes and maps (`resources/moc.md` or `<project>/moc.md`) on the path to the answer, then the notes. Use `kb.py find` for titles and descriptions and `rg` for bodies; `kb.py log --since 7.days` shows what changed lately. Before creating a note, check the map or project it belongs to for one that already covers it. When the user asks how far a note can be trusted (verified, stale, draft), or points at an OKF bundle that is not an llm-wiki-para vault, use the okf-consume skill. For exact quotes or numbers, search the source note itself (`rg` in the relevant `notes/<slug>.md`) and cite the original.
+Use the root `index.md` as a catalog of every typed Markdown file. Follow its nested folder headings or search by filename. Read only the relevant folder indexes and maps (`resources/moc.md` or `<project>/moc.md`) on the path to the answer, then the notes. Use `kb.py find` for titles and descriptions and `rg` for bodies; `kb.py log --since 7.days` shows what changed lately. Before creating a note, check the map or project it belongs to for one that already covers it. When the user asks how far a note can be trusted (verified, stale, draft), or points at an OKF bundle that is not an llm-wiki-para vault, use the okf-consume skill. For exact quotes or numbers, search the source note itself (`rg` in the relevant `notes/<slug>.md`) and cite the original.
 
 ## Write
 
@@ -48,7 +48,7 @@ Each note is an OKF 0.3 concept, so the okf-generate skill's Rules apply to ever
 
 1. Folders and file names follow this page, not okf-generate's `tables/` or `metrics/`.
 2. Links start at the vault root (`/resources/...`), not relative to the file.
-3. `kb.py index` preserves the OKF root frontmatter and replaces the entire body. Use `##` for directory and map headings. Keep introductions in `README.md`.
+3. `kb.py index` preserves the OKF root frontmatter and replaces the entire body. Start directories and map topics at `##`, with one more `#` per level. Keep introductions in `README.md`. Folders that just contain a map or subfolders can go without a separate index.
 4. There is no `log.md`, because Git is the log (`kb.py log`).
 5. Every note states `status`, `stable` included.
 6. A move or rename uses `kb.py mv`, which rewrites every link, so no deprecated stub stays at the old path.

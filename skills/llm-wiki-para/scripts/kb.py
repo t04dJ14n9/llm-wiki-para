@@ -88,10 +88,9 @@ VSCODE_SETTINGS = {
     # A folder's notes fold, collapsed, under its index.md; subfolders and non-Markdown files stay as they are.
     "explorer.fileNesting.enabled": True,
     "explorer.fileNesting.expand": False,
-    # The reverse edge keeps the root Markdown files visible. Hide the OKF
-    # index only when AGENTS.md is present, leaving the nested indexes usable.
+    # The reverse rule breaks the root nesting group when AGENTS.md is present.
+    # Folder listings elsewhere can still fold their sibling Markdown files.
     "explorer.fileNesting.patterns": {"index.md": "*.md", "AGENTS.md": "index.md"},
-    "files.exclude": {"index.md": {"when": "AGENTS.md"}},
     # Lumière opens a folder's index.md when a link points at the folder. Other editors ignore the key.
     "lumiere.markdown.links.folderNote": "index.md",
     # Search and quick open cover live notes only: no originals, no archive, no tool folders.
@@ -739,19 +738,29 @@ def root_index_error(root: Note | None) -> str | None:
 
 def render_root_index(root: Note, notes: list[Note]) -> str:
     """One entry for every OKF concept, independent of folder layout and map membership."""
-    groups: dict[str, list[Note]] = {}
+    groups: dict[tuple[str, ...], list[Note]] = {}
     for n in notes:
         kind = n.meta.get("type")
         if n is root or not isinstance(kind, str) or not kind.strip():
             continue
-        directory = n.rel.rpartition("/")[0] or "."
+        directory = tuple(nfc(part) for part in n.path.parent.relative_to(root.vault).parts)
         groups.setdefault(directory, []).append(n)
 
     # Only the frontmatter belongs to the author. Keep comments, field order and extension keys.
     header = root.text.removesuffix(root.body).rstrip("\n")
     lines = [header]
-    for directory in sorted(groups, key=nfc):
-        lines.extend(["", f"## {nfc(directory)}/", ""])
+    previous: tuple[str, ...] = ()
+    for directory in sorted(groups):
+        # Order by path components so siblings cannot split a subtree. Markdown
+        # stops at H6, so keep any deeper path segments together at that level.
+        headings = directory or (".",)
+        if len(headings) > 5:
+            headings = (*headings[:4], "/".join(headings[4:]))
+        for depth, heading in enumerate(headings):
+            if previous[:depth + 1] != headings[:depth + 1]:
+                lines.extend(["", "#" * (depth + 2) + f" {heading}/"])
+        previous = headings
+        lines.append("")
         for n in sorted(groups[directory], key=lambda item: nfc(item.path.name)):
             label = escape_text(nfc(n.path.stem))
             # Secondary extracts can have bare domains in their descriptions.
@@ -812,8 +821,35 @@ def staged_snapshot(vault: Path) -> tuple[list[Note], set[str]]:
     return notes, tracked
 
 
-def plan_indexes(vault: Path, notes: list[Note] | None = None, tracked: set[str] | None = None) -> dict[Path, str]:
-    """Build the folder indexes and the root from the same live or staged snapshot."""
+def needs_folder_index(vault: Path, folder: Path, items: list[Note]) -> bool:
+    """Keep project navigation and lists of actual notes, even short ones."""
+    rel = folder.relative_to(vault)
+    if rel == Path("projects") or (len(rel.parts) == 2 and rel.parts[0] == "projects"):
+        return True
+    if rel.parts[0] == "archives" and any(n.path.name == "overview.md" for n in items):
+        return True
+    # A map is already the entry point for a collection of subfolders.
+    return any(n.path.name != "moc.md" or n.type != "MOC" for n in items)
+
+
+def referenced_indexes(vault: Path, notes: list[Note]) -> set[str]:
+    """Avoid retiring the destination of an explicit link in an authored page."""
+    refs: set[str] = set()
+    for n in notes:
+        if ("index.md" not in n.body or n.is_extract or n.rel.startswith(("inbox/", ASSETS + "/"))
+                or n.rel == "index.md" or (n.path.name == "index.md" and is_generated_index(n))):
+            continue
+        for link in find_links(n.body):
+            if not link.external and link.split()[0].endswith("index.md"):
+                target = resolve_target(vault, n.rel, link.split()[0])
+                if target:
+                    refs.add(target)
+    return refs
+
+
+def plan_indexes(vault: Path, notes: list[Note] | None = None,
+                 tracked: set[str] | None = None) -> dict[Path, str | None]:
+    """Plan writes and retirements (None) from a single live or staged snapshot."""
     notes = notes if notes is not None else load_notes(vault)
     by_rel = {n.rel: n for n in notes}
     if tracked is None:
@@ -823,24 +859,33 @@ def plan_indexes(vault: Path, notes: list[Note] | None = None, tracked: set[str]
         dirs = {vault / parent for path in tracked for parent in Path(path).parents
                 if not any(part.startswith(".") for part in parent.parts)}
     dirs = {d for d in dirs if d != vault and is_index_dir(vault, d) and not (d / "index.md").is_symlink()}
-    subdirs: dict[Path, list[Path]] = {}
     children: dict[Path, list[Note]] = {}
-    for d in sorted(dirs):
-        subdirs.setdefault(d.parent, []).append(d)
     for n in notes:
         if n.path.name not in RESERVED and n.type and n.type != "Extract":
             children.setdefault(n.path.parent, []).append(n)
 
-    changes: dict[Path, str] = {}
+    changes: dict[Path, str | None] = {}
+    subdirs: dict[Path, list[Path]] = {}
+    managed: dict[Path, Note | None] = {}
+    referenced = referenced_indexes(vault, notes)
+    # Determine which destinations will exist before generating any parent links.
     for d in sorted(dirs):
         p = d / "index.md"
-        directory = d.relative_to(vault).as_posix()
-        current = by_rel.get(directory + "/index.md")
-        if current and not is_generated_index(current):
-            continue  # hand-written folder index: left alone, check warns
+        rel = p.relative_to(vault).as_posix()
+        current = by_rel.get(rel)
+        if current is None or is_generated_index(current):
+            if needs_folder_index(vault, d, children.get(d, [])) or nfc(rel) in referenced:
+                managed[d] = current
+            else:
+                if current:
+                    changes[p] = None
+                continue
+        subdirs.setdefault(d.parent, []).append(d)
+
+    for d, current in managed.items():
         new = index_body(vault, d, by_rel, subdirs.get(d, []), children.get(d, []))
         if current is None or new != current.text:
-            changes[p] = new
+            changes[d / "index.md"] = new
 
     root = by_rel.get("index.md")
     if root and not root_index_error(root):
@@ -850,9 +895,34 @@ def plan_indexes(vault: Path, notes: list[Note] | None = None, tracked: set[str]
     return changes
 
 
-def stage_without_overwriting(vault: Path, path: Path, text: str) -> None:
+def apply_index(vault: Path, path: Path, text: str | None) -> None:
+    rel = path.relative_to(vault).as_posix()
+    if text is None:
+        path.unlink(missing_ok=True)
+        out(f"removed {rel}")
+    else:
+        write(path, text)
+        out(f"wrote {rel}")
+
+
+def stage_indexes(vault: Path, changes: dict[Path, str | None]) -> None:
+    # A generated listing might have been untracked. git add rejects a
+    # missing path that never existed in Git, whereas update-index accepts it.
+    added = [p.relative_to(vault).as_posix() for p, t in changes.items() if t is not None]
+    removed = [p.relative_to(vault).as_posix() for p, t in changes.items() if t is None]
+    if added:
+        git(vault, "add", "--", *added, check=True)
+    if removed:
+        git(vault, "update-index", "--force-remove", "--", *removed, check=True)
+
+
+def stage_without_overwriting(vault: Path, path: Path, text: str | None) -> None:
     """Update only Git's copy when the user has independent edits to an index."""
     rel = path.relative_to(vault).as_posix()
+    if text is None:
+        stage_indexes(vault, {path: None})
+        out(f"staged removal of {rel} (kept local edits)")
+        return
     record = git(vault, "ls-files", "--stage", "--", rel, check=True).stdout
     mode = record.split(" ", 1)[0] if record else "100644"
     blob = subprocess.run(["git", "hash-object", "-w", "--stdin", "--path", rel], cwd=vault,
@@ -876,8 +946,9 @@ def cmd_index(args) -> int:
         raise SystemExit(f"kb: index.md: {issue}")
     changes = plan_indexes(vault, notes, tracked)
     if args.check:
-        for p in changes:
-            out(f"stale: {p.relative_to(vault).as_posix()}")
+        for p, text in changes.items():
+            action = " (remove)" if text is None else ""
+            out(f"stale: {p.relative_to(vault).as_posix()}{action}")
         return 1 if changes else 0
     if args.staged:
         snapshot = {n.path: n.text for n in notes if n.path.name == "index.md"}
@@ -890,14 +961,13 @@ def cmd_index(args) -> int:
             if args.git_add:
                 stage_without_overwriting(vault, p, text)
                 del changes[p]
-            elif not live or (p != root.path and not is_generated_index(live)) or (
+            elif text is None or not live or (p != root.path and not is_generated_index(live)) or (
                     p == root.path and live.text.removesuffix(live.body) != root.text.removesuffix(root.body)):
                 raise SystemExit(f"kb: refusing to overwrite unstaged changes in {p.relative_to(vault)}")
     for p, text in changes.items():
-        write(p, text)
-        out(f"wrote {p.relative_to(vault).as_posix()}")
+        apply_index(vault, p, text)
     if args.git_add and changes and in_git(vault):
-        git(vault, "add", "--", *[p.relative_to(vault).as_posix() for p in changes], check=True)
+        stage_indexes(vault, changes)
     return 0
 
 
@@ -1148,10 +1218,12 @@ def check_vault(vault: Path, *, only: set[str] | None = None, fix: bool = False)
         # not leave a spurious broken-link error in an obsolete index.
         changes = plan_indexes(vault, notes)
         for p, text in changes.items():
-            write(p, text)
-            rel = p.relative_to(vault).as_posix()
-            existing.add(nfc(rel))
-            out(f"wrote {rel}")
+            apply_index(vault, p, text)
+            rel = nfc(p.relative_to(vault).as_posix())
+            if text is None:
+                existing.discard(rel)
+            else:
+                existing.add(rel)
         if changes:
             notes = load_notes(vault)
     area_titles = {str(n.meta.get("title")) for n in notes
@@ -1351,8 +1423,7 @@ def check_vault(vault: Path, *, only: set[str] | None = None, fix: bool = False)
             out(f"fixed links in {fixed_files} file(s)")
             # A corrected link can change how a map groups its notes.
             for p, t in plan_indexes(vault).items():
-                write(p, t)
-                out(f"wrote {p.relative_to(vault).as_posix()}")
+                apply_index(vault, p, t)
     else:
         for p in plan_indexes(vault, notes, tracked if staged else None):
             rep.err(p.relative_to(vault).as_posix(), "index is stale (run kb.py index)")
@@ -1787,16 +1858,15 @@ def cmd_mv(args) -> int:
     notes = load_notes(vault)
     changes = plan_indexes(vault, notes)
     for p, t in changes.items():
-        write(p, t)
+        apply_index(vault, p, t)
     # Check the final listings, so just-removed rows do not trigger warnings.
     for n in notes:
         for old, _new in moves:
-            if n.rel != old and ("/" + old) in changes.get(n.path, n.text):
+            if n.rel != old and ("/" + old) in (changes.get(n.path, n.text) or ""):
                 warn(f"warning: {n.rel} still mentions /{old}; check it by hand")
     if use_git:
         git(vault, "add", "-A", "--", *{m[1] for m in moves}, *rewrites.keys())
-        idx = [p.relative_to(vault).as_posix() for p in vault.rglob("index.md") if not any(x.startswith(".") for x in p.relative_to(vault).parts)]
-        git(vault, "add", "-A", "--", *idx)
+        stage_indexes(vault, changes)
     return 0
 
 
@@ -1938,7 +2008,7 @@ This folder is an llm-wiki-para knowledge vault and an OKF 0.3 bundle. Use the l
 - Keep reusable notes in `resources/notes/` and project-specific notes in the project’s `notes/` folder. Use one sibling `moc.md` per collection with subject headings and nested subtopics. Split a section when its direct entries exceed `moc_group_limit` (default 20).
 - Project logs are append-only. Add new tasks, decisions and facts last. Preserve existing entries in full.
 - Knowledge stays in `resources/` for life; finished projects and areas move to `archives/<slug>` with `kb.py mv`.
-- `kb.py index` generates the entire body of each index. Keep the root OKF frontmatter. Start maps at `##` and use deeper headings for subtopics.
+- `kb.py index` builds the root catalog, the project directory, project indexes and local note lists. Folders that just contain a map or subfolders can go without an index. Keep the root OKF frontmatter. Start maps at `##` and use deeper headings for subtopics.
 - Save with one Git commit per change: `<verb>(<scope>): <what changed>`, verbs ingest, note, decide, fact, task, link, archive, fix. Never push unless asked.
 """
 
@@ -1994,17 +2064,12 @@ def merge_obsidian(path: Path, report: list[str], keys: dict | None = None) -> b
 
 
 def use_root_layout(data: dict) -> bool:
-    """Apply the two Explorer rules together, unless the user chose another layout."""
+    """Leave explicit user nesting choices intact."""
     if data.get("explorer.fileNesting.enabled", True) is not True:
         return False
-    for key in ("explorer.fileNesting.patterns", "files.exclude"):
-        current = data.get(key, {})
-        if not isinstance(current, dict):
-            return False
-        for name, value in VSCODE_SETTINGS[key].items():
-            if name in current and current[name] != value:
-                return False
-    return True
+    key = "explorer.fileNesting.patterns"
+    current = data.get(key, {})
+    return isinstance(current, dict) and all(current.get(k, v) == v for k, v in VSCODE_SETTINGS[key].items())
 
 
 def merge_vscode(path: Path, report: list[str]) -> bool:
@@ -2022,8 +2087,6 @@ def merge_vscode(path: Path, report: list[str]) -> bool:
     changed = False
     root_layout = use_root_layout(data)
     for k, v in VSCODE_SETTINGS.items():
-        if not root_layout and k == "files.exclude":
-            continue
         if not root_layout and k == "explorer.fileNesting.patterns":
             v = {"index.md": v["index.md"]}
         if isinstance(v, dict):
@@ -2071,7 +2134,7 @@ def hook_script() -> str:
     py = Path(sys.executable).as_posix() if sys.executable else "python3"
     me = Path(__file__).resolve().as_posix()
     return f"""#!/bin/sh
-{HOOK_MARK}: regenerate folder indexes, then check what is staged.
+{HOOK_MARK}: refresh the catalog and folder indexes, then check what is staged.
 [ -f .wiki/kb.yaml ] || exit 0  # not a kb vault (e.g. a shared core.hooksPath)
 KB={sh_quote(me)}
 PY={sh_quote(py)}
@@ -2136,8 +2199,8 @@ def cmd_init(args) -> int:
         if not d.is_dir():
             d.mkdir(parents=True)
             added.append(f + "/")
-    for f in ("inbox", ASSETS):
-        if not any((vault / f).iterdir()):
+    for f in ("inbox", ASSETS, "archives", "areas", "resources/notes", "daily"):
+        if (vault / f).is_dir() and not any((vault / f).iterdir()):
             add_file(f + "/.gitkeep", "")
 
     title = args.title or f"{name.capitalize()} vault"
@@ -2179,8 +2242,8 @@ def cmd_init(args) -> int:
     for p, t in plan_indexes(vault).items():
         rel = p.relative_to(vault).as_posix()
         existed = p.exists()
-        if existed and rel not in added:
-            continue  # Only an explicit regeneration replaces an existing catalog.
+        if t is None or (existed and rel not in added):
+            continue  # Only an explicit regeneration changes or retires an existing listing.
         write(p, t)
         if not existed:
             added.append(rel)

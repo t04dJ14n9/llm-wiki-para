@@ -24,22 +24,26 @@
 
 Run `kb.py index` from the vault root. It keeps the root `index.md` frontmatter, including `okf_version`, `title`, `description` and `license`, and replaces the entire body. Before the first run on an older vault, move any introduction or setup instructions you want to keep to `README.md`.
 
-Every Markdown file in the bundle with a nonempty string `type` gets one row, including secondary extracts, project notes, daily notes, archived files and typed inbox entries. The scanner skips dot paths, symlinks and files without a type. Directories and filenames are sorted by Unicode name. The heading is the vault-relative directory with a trailing slash. `## ./` groups files directly at the root. The link label drops only the final `.md`. The description comes from the file’s frontmatter.
+Every Markdown file in the bundle with a nonempty string `type` gets one row, including secondary extracts, project notes, daily notes, archived files and typed inbox entries. The scanner skips dot paths, symlinks and files without a type. Sort siblings by Unicode name. Each folder gets a heading with its own name and a trailing slash. Start at `##` and nest one level per subfolder, even when a parent has no typed files. For paths deeper than five folders, combine the remaining names at Markdown’s heading limit of `######`. `## ./` groups files directly at the root. The link label drops only the final `.md`. The description comes from the file’s frontmatter.
 
 ```markdown
-## projects/study/
+## projects/
+
+### study/
 
 - [moc](/projects/study/moc.md) - Study topics and evidence.
 - [overview](/projects/study/overview.md) - Goals and current progress.
 
-## projects/study/notes/
+#### notes/
 
 - [trial](/projects/study/notes/trial.md) - Results of the first trial.
 ```
 
+Keep `projects/index.md`, the active and archived project indexes, and folders with direct notes, even if there is only one note. Skip empty folders, containers of subfolders, and collections where `moc.md` is the only direct note. For example, use `resources/moc.md` and `resources/notes/index.md` directly. A folder index linked from an authored page stays available.
+
 Folder indexes use display titles and omit secondary extracts. They group entries by map topic in `notes/` and by type elsewhere. The generator leaves `assets/` and `inbox/` without folder indexes. Indexes start directly with their sections. Keep curated text in `moc.md` or a separate note. The generator recognizes its listings by their headings and local link rows, and leaves handwritten folder indexes containing prose alone.
 
-`kb.py index --check` reports stale indexes without writing them. `kb.py check` also flags them, and `kb.py check --fix` regenerates them. The pre-commit hook builds the catalog from staged files. A generated link does not count as an incoming link for orphan checks.
+`kb.py index --check` reports stale indexes and marks obsolete generated listings with `(remove)` without changing files. Running `kb.py index` applies both updates and removals. `kb.py check` also flags them, and `kb.py check --fix` regenerates them. The pre-commit hook builds the catalog from staged files. A generated link does not count as an incoming link for orphan checks.
 
 ## Frontmatter
 
