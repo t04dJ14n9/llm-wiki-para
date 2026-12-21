@@ -6,7 +6,7 @@ easy to get wrong by hand:
 
   init   start a vault, or add what an existing one lacks (never overwrites)
   find   list vaults, search notes, look up a duplicate by key or file hash
-  check  append-only project logs, frontmatter, reserved files, links, orphan notes and assets, assets outside LFS, stale indexes
+  check  append-only project facts and logs, decision names, frontmatter, reserved files, links, orphan notes and assets, assets outside LFS, stale indexes
   extract  an asset's full text as a resource or project source note
   index  regenerate direct-child indexes throughout the vault
   mv     move or rename a note or folder and rewrite every link to it
@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
+import datetime
 import difflib
 import hashlib
 import json
@@ -972,7 +973,13 @@ def assets_without_lfs(vault: Path, rels: list[str]) -> list[str]:
     return [p for p in rels if values.get(p) != "lfs"]
 
 
-PROJECT_LOGS = {"tasks.md": "Tasks", "decisions.md": "Decisions", "facts.md": "Facts"}
+PROJECT_LOGS = {"facts.md": "Facts"}
+# Project root files that never move into notes/ (see relocated_log_links).
+PROJECT_ROOT_FILES = {"overview.md", "moc.md", "index.md", "facts.md", "todo.md", "log.md"}
+LOG_HEADING_RE = re.compile(r"^#{1,6}(?:[ \t]|$)")
+LOG_DATE_RE = re.compile(r"^## ([0-9]{4}-[0-9]{2}-[0-9]{2})$")
+DECISION_NAME_RE = re.compile(r"^([0-9]{3,})-(.+)\.md$")
+ASCII_SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 # Legacy subdivisions (8a, 8b-2) stay with their original number.
 ENTRY_HEADING = re.compile(r"^###[ \t]+([0-9]+)(?:[a-z](?:-[0-9]+[a-z]?)?)?[ \t]+\S.*$", re.M)
 
@@ -1007,7 +1014,7 @@ def project_changes(vault: Path, staged: bool) -> tuple[dict[str, str], dict[str
             continue
         old = next(fields)
         new = next(fields) if status.startswith("R") else old
-        if Path(old).name in PROJECT_LOGS:
+        if Path(old).name in PROJECT_LOGS or (Path(old).name == "log.md" and old.count("/") >= 2):
             logs[new] = old
         if (old != new and old.partition("/")[2] == new.partition("/")[2]
                 and old.endswith(".md") and old.count("/") >= 2):
@@ -1035,7 +1042,7 @@ def relocated_log_links(old: Note, by_rel: dict[str, Note], moves: dict[str, str
             new_path = link_path(moves[before])
         else:
             match = re.fullmatch(r"/((?:projects|archives)/[^/]+)/([^/]+\.md)", path)
-            if not match or match[2] in {"index.md", "overview.md", "moc.md", *PROJECT_LOGS}:
+            if not match or match[2] in PROJECT_ROOT_FILES:
                 continue
             new_path = f"/{match[1]}/notes/{match[2]}"
             after = resolve_target(old.vault, old.rel, new_path)
@@ -1084,6 +1091,83 @@ def check_entry_order(n: Note, rep: Report, prior_path: str | None,
             rep.err(n.rel, f"append a new entry with a number greater than {highest}")
             return
         highest = number
+
+
+def log_lines(text: str) -> list[str]:
+    """Non-blank lines of a log, for the append-only comparison."""
+    return [line.rstrip() for line in text.splitlines() if line.strip()]
+
+
+def check_project_log(n: Note, rep: Report, prior_path: str | None,
+                      by_rel: dict[str, Note], moves: dict[str, str]) -> None:
+    """A project's log.md: ## YYYY-MM-DD headings, newest first, and append-only against HEAD."""
+    spans = code_mask(n.text)
+    dates: list[str] = []
+    pos = 0
+    for number, line in enumerate(n.text.splitlines(keepends=True), start=1):
+        start, pos = pos, pos + len(line)
+        line = line.rstrip()
+        if in_spans(start, spans) or not LOG_HEADING_RE.match(line):
+            continue
+        m = LOG_DATE_RE.match(line)
+        try:
+            day = datetime.datetime.strptime(m[1], "%Y-%m-%d").date().isoformat() if m else None
+        except ValueError:
+            day = None
+        if day is None:
+            rep.err(f"{n.rel}:{number}", f"log.md headings must be ## YYYY-MM-DD dates; found {line[:60]!r}")
+            continue
+        if day in dates:
+            rep.err(f"{n.rel}:{number}", f"log.md repeats the date {day}; keep one heading per date")
+        elif dates and day > dates[-1]:
+            rep.err(f"{n.rel}:{number}", f"log.md puts the newest date first; {day} follows {dates[-1]}")
+        dates.append(day)
+    if not prior_path:
+        return
+    prior = git(n.vault, "show", "HEAD:" + prior_path)
+    if prior.returncode:
+        return
+    new = log_lines(n.text)
+
+    def missing(old_text: str) -> str | None:
+        it = iter(new)
+        for line in log_lines(old_text):
+            if not any(line == candidate for candidate in it):
+                return line
+        return None
+
+    gone = missing(prior.stdout)
+    if gone is not None:
+        old = Note(n.vault, n.path, prior.stdout)
+        if missing(relocated_log_links(old, by_rel, moves)) is None:
+            return
+        rep.err(n.rel, f"log.md is append-only: keep every committed line, in order; missing or changed: {gone[:60]!r}")
+
+
+def check_decision_names(notes: list[Note], rep: Report, filenames: str, reported) -> None:
+    """Decision notes in a project's decisions/ folder: NNN-<slug>.md, type Decision, unique numbers."""
+    numbers: dict[str, dict[int, list[str]]] = {}
+    for n in notes:
+        parts = n.rel.split("/")
+        if (parts[0] not in ("projects", "archives") or len(parts) < 4 or parts[-2] != "decisions"
+                or "notes" in parts or n.path.name in RESERVED):
+            continue
+        m = DECISION_NAME_RE.match(n.path.name)
+        if not m or (filenames != "unicode" and not ASCII_SLUG_RE.match(m[2])):
+            if reported(n.rel):
+                rep.err(n.rel, "name a decision NNN-<slug>.md: a three-digit number, a hyphen and a lowercase ASCII slug"
+                        if filenames != "unicode" else "name a decision NNN-<name>.md: a three-digit number, a hyphen and a name")
+        else:
+            numbers.setdefault(n.path.parent.as_posix(), {}).setdefault(int(m[1]), []).append(n.rel)
+        if not n.error and n.type != "Decision" and reported(n.rel):
+            rep.err(n.rel, "a note in decisions/ needs type: Decision")
+    for folder in numbers.values():
+        for number, rels in folder.items():
+            if len(rels) > 1:
+                for rel in sorted(rels):
+                    if reported(rel):
+                        others = ", ".join(r for r in sorted(rels) if r != rel)
+                        rep.err(rel, f"decision number {number:03d} is also used by {others}; numbers are never reused")
 
 
 def title_matches(n: Note) -> bool:
@@ -1176,8 +1260,21 @@ def check_vault(vault: Path, *, only: set[str] | None = None, fix: bool = False)
     inbound: dict[str, set[str]] = {}
     fixed_files = 0
     log_paths, archive_moves = project_changes(vault, staged)
-    for current, prior in log_paths.items():
+    for current, prior in list(log_paths.items()):
         log = by_rel.get(nfc(current))
+        if Path(prior).name == "log.md":
+            if not log:
+                # A short log whose links kb.py mv rewrote may not read as a Git rename.
+                top, _, rest = prior.partition("/")
+                twin = {"projects": "archives", "archives": "projects"}.get(top, top) + "/" + rest
+                if nfc(twin) in by_rel and twin not in log_paths:
+                    log_paths[twin] = prior
+                    continue
+            if not log or log.path.name != "log.md":
+                previous = git(vault, "show", "HEAD:" + prior)
+                if previous.returncode == 0 and log_lines(previous.stdout):
+                    rep.err(prior, "project log is append-only: keep log.md")
+            continue
         if not log or log.type != PROJECT_LOGS[Path(prior).name] or log.is_extract or log.path.name != Path(prior).name:
             previous = git(vault, "show", "HEAD:" + prior)
             if previous.returncode == 0:
@@ -1187,6 +1284,8 @@ def check_vault(vault: Path, *, only: set[str] | None = None, fix: bool = False)
 
     def reported(rel: str) -> bool:
         return only is None or rel in only
+
+    check_decision_names(notes, rep, filenames, reported)
 
     root = by_rel.get("index.md")
     issue = root_index_error(root)
@@ -1221,6 +1320,8 @@ def check_vault(vault: Path, *, only: set[str] | None = None, fix: bool = False)
         elif name == "log.md":
             if n.has_fm and reported(rel):
                 rep.err(rel, "log.md must not have frontmatter (OKF section 9)")
+            if top in ("projects", "archives") and rel.count("/") >= 2 and reported(rel):
+                check_project_log(n, rep, log_paths.get(n.rel), by_rel, archive_moves)
         elif rel in ROOT_TOOLING or top == "inbox" or in_assets:
             pass
         else:
@@ -1981,7 +2082,7 @@ This folder is an llm-wiki-para knowledge vault and an OKF 0.3 bundle. Use the l
 - Keep originals and pasted images in `/assets/`. A source note holds the unedited full text after an `Original:` link. Summarize it in one sentence in `description`. Use `kb.py extract --secondary` for additional files and list their Extract notes in `x-kb-files`.
 - Put analysis, takeaways and recall questions in concept notes that link the source note and cite pages or timestamps.
 - Keep reusable notes in `resources/notes/` and project-specific notes in the project’s `notes/` folder. Use one sibling `moc.md` per collection with subject headings and nested subtopics. Split a section when its direct entries exceed `moc_group_limit` (default 20).
-- Project logs are append-only. Add new tasks, decisions and facts last. Preserve existing entries in full.
+- A project folder holds `overview.md`, `todo.md` (one nested checkbox list), `log.md` (`## YYYY-MM-DD` headings, newest first, append-only), `decisions/NNN-<slug>.md` (one `type: Decision` note each), `facts.md` (numbered, append-only, new entries last) and `moc.md`.
 - Knowledge stays in `resources/` for life; finished projects and areas move to `archives/<slug>` with `kb.py mv`.
 - `kb.py index` lists direct typed notes (including extracts) and subfolders that contain a typed note at any depth. Skip `assets/`, `inbox/`, dot paths and symlinks. Only the root index has OKF frontmatter. Folder rows are bare links with no description.
 - Keep indexes flat. List folder links first, then linked filenames without the final `.md` and their descriptions in filename order. Only maps use `##` topics and nested headings. Omit repeated H1s and generator comments.

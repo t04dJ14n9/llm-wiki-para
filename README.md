@@ -29,7 +29,7 @@ Drop a paper into `inbox/`. Ask your agent to file it, cite the exact passage, a
 | --- | --- |
 | `resources/notes/recall.md` | The complete source text and a link to the original paper |
 | `resources/notes/review.md` | Your explanation and a citation such as `[p. 7](/assets/recall.pdf#page=7)` |
-| `projects/study/decisions.md` | A dated decision that links back to the evidence |
+| `projects/study/decisions/001-review-interval.md` | A dated decision that links back to the evidence |
 | `index.md` | The top-level folders, then notes with a short description |
 
 Open the vault with Obsidian, VS Code or any Markdown editor. For side-by-side notes and papers, **VSCodian** adds Live Preview, PDF highlights and links back to the quoted passage in VS Code and Cursor.
@@ -43,9 +43,10 @@ vault/
 ├── index.md             Start here
 ├── inbox/               Material waiting to be filed
 ├── projects/<project>/
-│   ├── overview.md      Goals and progress
-│   ├── tasks.md         Milestones
-│   ├── decisions.md     Choices and reasons
+│   ├── overview.md      Goal, scope and maps
+│   ├── todo.md          Open questions and tasks
+│   ├── log.md           What was done, by date
+│   ├── decisions/       One note per choice and its reasons
 │   ├── facts.md         Findings and evidence
 │   ├── moc.md           Project map
 │   └── notes/           Project reports and evidence
@@ -66,7 +67,7 @@ vault/
 
 In VS Code Explorer, `AGENTS.md`, `README.md` and `index.md` stay visible together at the root. Only the root index has OKF frontmatter. The pre-commit hook builds indexes from staged edits. See [folder indexes and migration](skills/llm-wiki-para/references/conventions.md#folder-indexes) for the format and upgrade steps.
 
-**Keep the history readable.** Project logs grow in order. Git records revisions, and session sync only fast-forwards clean vaults. The optional [daily](skills/llm-wiki-para-daily/SKILL.md) and [review](skills/llm-wiki-para-review/SKILL.md) skills bring earlier material back for recall.
+**Keep the history readable.** A project's log and facts only grow. Git records revisions, and session sync only fast-forwards clean vaults. The optional [daily](skills/llm-wiki-para-daily/SKILL.md) and [review](skills/llm-wiki-para-review/SKILL.md) skills bring earlier material back for recall.
 
 ## Find a project
 
@@ -152,7 +153,7 @@ For example, `Python 入门.md` gets `title: "Python 入门"`. Run `kb.py check`
 
 ## Project history
 
-Task, decision and fact logs are append-only. Add each new entry last and cite the earlier entry for a correction or completion. `kb.py check` checks their order and compares existing entries with Git history. The pre-commit hook checks the staged version. See [project logs](skills/llm-wiki-para/references/projects.md#append-only-logs).
+Open work is one nested checkbox list in `todo.md`. What was done goes into `log.md` under dated headings, newest first, and earlier lines never change. Each decision is a numbered note in `decisions/`, and findings are numbered entries in `facts.md`, added last. `kb.py check` checks the log's dates, the decision names and the facts' order, and compares the log and facts with Git history. The pre-commit hook checks the staged version. See [projects](skills/llm-wiki-para/references/projects.md).
 
 ## The script
 

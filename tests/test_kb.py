@@ -242,7 +242,8 @@ class TestInit(KbCase):
     def test_templates_option(self):
         v = self.init("t", "--templates")
         self.assertTrue((v / ".wiki/templates/paper.md").is_file())
-        self.assertTrue((v / ".wiki/templates/decisions.md").is_file())
+        self.assertTrue((v / ".wiki/templates/decision.md").is_file())
+        self.assertFalse((v / ".wiki/templates/tasks.md").exists())
 
     @unittest.skipUnless(HAS_GIT, "git not installed")
     def test_git_commit_and_hook(self):
@@ -317,7 +318,7 @@ class TestFilenameTitles(KbCase):
         result = self.kb("check", "--staged", "--vault", "personal", ok=False)
         self.assertIn("title must match", result.stdout)
         self.git(v, "add", "--", "areas/主题.md")
-        project = self.write(v, "projects/a/tasks.md", note("Tasks", "tasks", "T.", x_kb_area="主题"))
+        project = self.write(v, "projects/a/todo.md", note("Todo", "todo", "T.", x_kb_area="主题"))
         self.kb("mv", "areas/主题.md", "areas/新主题.md", "--vault", "personal")
         self.assertIn('title: "新主题"', (v / "areas/新主题.md").read_text(encoding="utf-8"))
         self.assertIn('x-kb-area: "新主题"', project.read_text(encoding="utf-8"))
@@ -346,15 +347,18 @@ class TestProjectLogOrder(KbCase):
         self.kb("check", "--vault", "personal")
         for name in ("tasks", "facts", "decisions"):
             self.write(v, f"archives/a/{name}.md", note(name.title(), name, "Log.", "### 3 Last\n\n### 1 First"))
-        self.assertEqual(self.kb("check", "--vault", "personal", ok=False).stdout.count("ascending number"), 3)
+        # Only facts.md keeps numbered entries; old tasks.md and decisions.md are ordinary notes.
+        out = self.kb("check", "--vault", "personal", ok=False).stdout
+        self.assertEqual(out.count("ascending number"), 1)
+        self.assertIn("archives/a/facts.md: put project entries", out)
 
     @unittest.skipUnless(HAS_GIT, "needs git")
     def test_staged_migration_append_and_insert(self):
         v = self.init()
-        path = "projects/p/tasks.md"
+        path = "projects/p/facts.md"
 
         def stage(entries):
-            self.write(v, path, note("Tasks", "Tasks", "Log.", entries))
+            self.write(v, path, note("Facts", "Facts", "Log.", entries))
             self.git(v, "add", "--", path)
             self.kb("index", "--staged", "--git-add", "--vault", "personal")
 
@@ -371,6 +375,175 @@ class TestProjectLogOrder(KbCase):
         self.assertIn("greater than 3", self.kb("check", "--staged", "--vault", "personal", ok=False).stdout)
         self.git(v, "rm", "-f", "--", path)
         self.assertIn("append-only", self.kb("check", "--staged", "--vault", "personal", ok=False).stdout)
+
+
+def decision(title, description, status="stable", **extra):
+    text = note("Decision", title, description, "What was decided and why.",
+                x_kb_decided='"2026-12-21"', x_kb_decided_by='"me"', **extra)
+    return text.replace("status: draft\n", f"status: {status}\n", 1)
+
+
+class TestProjectLayout(KbCase):
+    """todo.md, log.md and decisions/ (issue #10)."""
+
+    def project(self, v, slug="p"):
+        base = f"projects/{slug}"
+        self.write(v, f"{base}/overview.md", note("Project", "P", "Project P.", textwrap.dedent(f"""\
+            ## Goal
+
+            Ship it.
+
+            ## Related
+
+            - [Project map](/{base}/moc.md)
+
+            ## Records
+
+            - [Todo](/{base}/todo.md)
+            - [Log](/{base}/log.md)
+            - [Decisions](/{base}/decisions/index.md)
+            - [Facts](/{base}/facts.md)
+            """), x_kb_project_status="active"))
+        self.write(v, f"{base}/moc.md", note("MOC", "P map", "Project map.", f"## Plan\n\n- [overview](/{base}/overview.md) - Project P.\n"))
+        self.write(v, f"{base}/todo.md", note("Todo", "P · Todo", "Open work.", textwrap.dedent("""\
+            - [ ] Ship the parser
+              - [x] Read the first file
+              - [ ] Read the second file
+                - Blocked on: sample data
+            - [ ] Which format comes next?
+            """)))
+        self.write(v, f"{base}/log.md", f"## 2026-12-21\n\n- Read the first file, see [decision-1](/{base}/decisions/001-use-plain-text.md).\n\n## 2026-12-20\n\n- Started.\n")
+        self.write(v, f"{base}/decisions/001-use-plain-text.md", decision(
+            "Use plain text", "Keep the format plain.", "deprecated",
+            superseded_by=f"/{base}/decisions/002-use-markdown.md"))
+        self.write(v, f"{base}/decisions/002-use-markdown.md", decision("Use Markdown", "Markdown replaces plain text."))
+        self.write(v, f"{base}/facts.md", note("Facts", "P · Facts", "Findings.", "## Entries\n\n### 1 Found\n\n2026-12-20 It works.\n"))
+        self.write(v, "areas/a.md", note("Area", "A", "An area.", f"- [P](/{base}/overview.md)"))
+        self.kb("index", "--vault", "personal")
+        return v / base
+
+    def commit(self, v, message="old"):
+        self.git(v, "add", "-A")
+        self.git(v, "commit", "-qm", message, "--no-verify")
+
+    def check_errors(self, v, *args):
+        r = self.kb("check", "--vault", "personal", *args, ok=None)
+        return r.stdout
+
+    def test_valid_project_passes_check_and_okf(self):
+        v = self.init()
+        base = self.project(v)
+        r = self.kb("check", "--vault", "personal")
+        self.assertIn("0 error(s)", r.stdout, r.stdout)
+        listing = (base / "decisions/index.md").read_text(encoding="utf-8")
+        self.assertEqual(listing.splitlines(), [
+            "- [001-use-plain-text](/projects/p/decisions/001-use-plain-text.md) - Keep the format plain.",
+            "- [002-use-markdown](/projects/p/decisions/002-use-markdown.md) - Markdown replaces plain text.",
+        ])
+        project_index = (base / "index.md").read_text(encoding="utf-8")
+        self.assertIn("- [decisions/](/projects/p/decisions/index.md)", project_index)
+        self.assertIn("- [todo](/projects/p/todo.md) - Open work.", project_index)
+        for index in v.rglob("index.md"):
+            self.assertNotIn("log.md", index.read_text(encoding="utf-8"), index)
+        if has_okf_runtime():
+            r = self.kb("check", "--okf", "--vault", "personal")
+            self.assertIn("okf: 0 error(s)", r.stdout, r.stdout)
+
+    @unittest.skipUnless(HAS_GIT, "needs git")
+    def test_old_tasks_and_decisions_can_be_deleted(self):
+        v = self.init()
+        self.write(v, "projects/p/overview.md", note("Project", "P", "Project P."))
+        self.write(v, "projects/p/tasks.md", note("Tasks", "P · Tasks", "Tasks.", "## Entries\n\n### 1 Task\n\n- [x] (2026-12-20) Done.\n"))
+        self.write(v, "projects/p/decisions.md", note("Decisions", "P · Decisions", "Decisions.", "## Entries\n\n### 1 A\n\n2026-12-20 · active · me\n"))
+        self.kb("index", "--vault", "personal")
+        self.commit(v)
+        (v / "projects/p/tasks.md").unlink()
+        (v / "projects/p/decisions.md").unlink()
+        self.kb("index", "--vault", "personal")
+        self.assertNotIn("append-only", self.kb("check", "--vault", "personal").stdout)
+        self.git(v, "add", "-A")
+        self.assertNotIn("append-only", self.kb("check", "--staged", "--vault", "personal").stdout)
+
+    def test_log_heading_format_and_order(self):
+        v = self.init()
+        base = self.project(v)
+        log = base / "log.md"
+        cases = {
+            "# Log\n\n## 2026-12-21\n\n- A.\n": "headings must be ## YYYY-MM-DD",
+            "## 2026-12-21\n\n### Detail\n": "headings must be ## YYYY-MM-DD",
+            "## 2026-02-30\n\n- A.\n": "headings must be ## YYYY-MM-DD",
+            "## Dec 21\n\n- A.\n": "headings must be ## YYYY-MM-DD",
+            "## 2026-12-20\n\n- A.\n\n## 2026-12-21\n\n- B.\n": "newest date first; 2026-12-21 follows 2026-12-20",
+            "## 2026-12-21\n\n- A.\n\n## 2026-12-21\n\n- B.\n": "repeats the date 2026-12-21",
+        }
+        for text, message in cases.items():
+            log.write_text(text, encoding="utf-8")
+            out = self.check_errors(v)
+            self.assertIn(message, out, text)
+            self.assertIn("projects/p/log.md:", out)
+        log.write_text("## 2026-12-21\n\n```sh\n# a comment, not a heading\n```\n", encoding="utf-8")
+        self.assertNotIn("log.md", self.kb("check", "--vault", "personal").stdout)
+
+    @unittest.skipUnless(HAS_GIT, "needs git")
+    def test_log_is_append_only(self):
+        v = self.init()
+        base = self.project(v)
+        self.commit(v)
+        log = base / "log.md"
+        committed = log.read_text(encoding="utf-8")
+        passing = [
+            "## 2026-12-22\n\n- New day.\n\n" + committed,
+            committed.replace("- Started.\n", "- Started.\n- Also found this.\n"),
+            committed.replace("## 2026-12-20\n", "## 2026-12-20\n\n- Earlier note added later.\n"),
+        ]
+        for text in passing:
+            log.write_text(text, encoding="utf-8")
+            self.assertNotIn("append-only", self.kb("check", "--vault", "personal").stdout, text)
+            self.git(v, "add", "--", "projects/p/log.md")
+            self.assertNotIn("append-only", self.kb("check", "--staged", "--vault", "personal").stdout, text)
+        failing = [
+            committed.replace("- Started.", "- Started the work."),
+            committed.replace("\n- Started.\n", "\n"),
+            "## 2026-12-21\n\n- Started.\n\n- Read the first file, see [decision-1](/projects/p/decisions/001-use-plain-text.md).\n",
+        ]
+        for text in failing:
+            log.write_text(text, encoding="utf-8")
+            self.assertIn("log.md is append-only", self.check_errors(v), text)
+            self.git(v, "add", "--", "projects/p/log.md")
+            self.assertIn("log.md is append-only", self.check_errors(v, "--staged"), text)
+        log.unlink()
+        self.assertIn("keep log.md", self.check_errors(v))
+
+    def test_decision_names_and_numbers(self):
+        v = self.init()
+        base = self.project(v)
+        bad = base / "decisions/use-yaml.md"
+        bad.write_text(decision("Use YAML", "Y."), encoding="utf-8")
+        self.kb("index", "--vault", "personal")
+        self.assertIn("projects/p/decisions/use-yaml.md: name a decision NNN-<slug>.md", self.check_errors(v))
+        bad.unlink()
+        for name in ("01-short.md", "003-Upper-Case.md", "004_under.md"):
+            (base / "decisions" / name).write_text(decision("X", "X."), encoding="utf-8")
+            self.kb("index", "--vault", "personal")
+            self.assertIn(f"decisions/{name}: name a decision", self.check_errors(v), name)
+            (base / "decisions" / name).unlink()
+        dup = base / "decisions/002-use-yaml.md"
+        dup.write_text(decision("Use YAML", "Y."), encoding="utf-8")
+        self.kb("index", "--vault", "personal")
+        out = self.check_errors(v)
+        self.assertIn("projects/p/decisions/002-use-markdown.md: decision number 002 is also used by projects/p/decisions/002-use-yaml.md", out)
+        self.assertIn("projects/p/decisions/002-use-yaml.md: decision number 002", out)
+        dup.unlink()
+        typed = base / "decisions/003-plain.md"
+        typed.write_text(note("Note", "Plain", "P."), encoding="utf-8")
+        self.kb("index", "--vault", "personal")
+        self.assertIn("decisions/003-plain.md: a note in decisions/ needs type: Decision", self.check_errors(v))
+        typed.unlink()
+        with (v / ".wiki/kb.yaml").open("a", encoding="utf-8") as f:
+            f.write("filenames: unicode\n")
+        (base / "decisions/003-使用 YAML.md").write_text(decision("使用 YAML", "Y."), encoding="utf-8")
+        self.kb("index", "--vault", "personal")
+        self.assertNotIn("name a decision", self.check_errors(v))
 
 
 class TestCheck(KbCase):
@@ -1166,37 +1339,36 @@ class TestIndex(KbCase):
     def test_report_relocation_allows_only_the_link_destination_in_logs(self):
         v = self.init()
         body = "### 1 Record\n\n[Plan](/projects/p/plan.md#day)"
-        self.write(v, "projects/p/tasks.md", note("Tasks", "Tasks", "History.", body))
+        self.write(v, "projects/p/facts.md", note("Facts", "Facts", "History.", body))
         self.write(v, "projects/p/plan.md", note("Report", "Plan", "Summary.", "## Day"))
         self.git(v, "add", ".")
         self.git(v, "commit", "-qm", "old layout", "--no-verify")
         (v / "projects/p/notes").mkdir()
         (v / "projects/p/plan.md").rename(v / "projects/p/notes/plan.md")
         updated = body.replace("/p/plan", "/p/notes/plan")
-        self.write(v, "projects/p/tasks.md", note("Tasks", "Tasks", "History.", updated))
+        self.write(v, "projects/p/facts.md", note("Facts", "Facts", "History.", updated))
         self.kb("index", "--vault", "personal")
         self.kb("check", "--vault", "personal")
         self.git(v, "add", "-A")
         self.kb("check", "--vault", "personal", "--staged")
         for changed in (updated.replace("Plan", "Other"), updated.replace("#day", "#night"), updated + " extra"):
-            self.write(v, "projects/p/tasks.md", note("Tasks", "Tasks", "History.", changed))
+            self.write(v, "projects/p/facts.md", note("Facts", "Facts", "History.", changed))
             self.assertIn("append-only", self.kb("check", "--vault", "personal", ok=False).stdout)
 
     def test_filename_labels_and_order_across_project_note_types(self):
         v = self.init()
         self.write(v, "projects/p/overview.md", note("Project", "P", "Project P."))
-        self.write(v, "projects/p/tasks.md", note("Tasks", "P · Tasks", "Task log."))
-        self.write(v, "projects/p/decisions.md", note("Decisions", "P · Decisions", "Decision log."))
+        self.write(v, "projects/p/todo.md", note("Todo", "P · Todo", "Open work."))
+        self.write(v, "projects/p/log.md", "## 2026-12-21\n\n- Started.\n")
         self.write(v, "projects/p/facts.md", note("Facts", "P · Facts", "Findings."))
         self.write(v, "projects/p/inbox-like.md", "no frontmatter\n")
         self.kb("index", "--vault", "personal")
         p = (v / "projects/p/index.md").read_text(encoding="utf-8")
         self.assertNotIn("---", p.splitlines()[0])
         self.assertEqual(p.splitlines(), [
-            "- [decisions](/projects/p/decisions.md) - Decision log.",
             "- [facts](/projects/p/facts.md) - Findings.",
             "- [overview](/projects/p/overview.md) - Project P.",
-            "- [tasks](/projects/p/tasks.md) - Task log.",
+            "- [todo](/projects/p/todo.md) - Open work.",
         ])
         self.assertNotIn("inbox-like", p)
         self.assertFalse((v / "projects/p/decisions").exists())
@@ -1502,7 +1674,7 @@ class TestIndex(KbCase):
         self.write(v, path, note("Project", "Lab", "Staged."))
         self.git(v, "add", path)
         self.write(v, path, note("Project", "Lab", "Unstaged."))
-        self.write(v, "projects/lab/tasks.md", note("Tasks", "Lab tasks", "Untracked."))
+        self.write(v, "projects/lab/todo.md", note("Todo", "Lab todo", "Untracked."))
         self.write(v, "projects/lab/notes/private.md", note("Note", "Draft", "Draft."))
         self.write(v, "inbox/index.md", "# Local only\n")
         self.kb("index", cwd=v)
@@ -1558,7 +1730,8 @@ class TestMv(KbCase):
         v = self.init()
         link = "[Analysis](/projects/a/notes/analysis.md#trial)"
         self.write(v, "projects/a/overview.md", note("Project", "Trial", "Intro."))
-        self.write(v, "projects/a/tasks.md", note("Tasks", "Tasks", "Log.", f"### 1 Task\n\n{link}"))
+        self.write(v, "projects/a/facts.md", note("Facts", "Facts", "Log.", f"### 1 Fact\n\n{link}"))
+        self.write(v, "projects/a/log.md", f"## 2026-12-20\n\n- Analysed the trial: {link}\n")
         self.write(v, "projects/a/notes/analysis.md", note("Report", "Analysis", "Evidence.", "## Trial"))
         self.write(v, "projects/a/moc.md", note("MOC", "Project map", "Summary.", f"## Storage\n- {link}"))
         self.kb("index", "--vault", "personal")
@@ -1582,12 +1755,13 @@ class TestMv(KbCase):
             self.assertIn("## Storage", (v / dst / "moc.md").read_text(encoding="utf-8"))
             self.assertEqual((v / dst / "notes/index.md").read_text(encoding="utf-8"),
                              f"- [analysis](/{dst}/notes/analysis.md) - Evidence.\n")
-            log = v / dst / "tasks.md"
-            original = log.read_text(encoding="utf-8")
-            self.assertIn(link.replace("projects/a", dst), original)
-            log.write_text(original.replace("[Analysis]", "[Altered]"), encoding="utf-8")
-            self.assertIn("append-only", self.kb("check", "--vault", "personal", ok=False).stdout)
-            log.write_text(original, encoding="utf-8")
+            for name in ("facts.md", "log.md"):
+                log = v / dst / name
+                original = log.read_text(encoding="utf-8")
+                self.assertIn(link.replace("projects/a", dst), original)
+                log.write_text(original.replace("[Analysis]", "[Altered]"), encoding="utf-8")
+                self.assertIn("append-only", self.kb("check", "--vault", "personal", ok=False).stdout)
+                log.write_text(original, encoding="utf-8")
             self.git(v, "commit", "-qm", f"Move to {dst}")
 
     def test_move_across_folders_rebuilds_listings_and_updates_handwritten_links(self):
@@ -1611,8 +1785,8 @@ class TestMv(KbCase):
 
     def test_archive_a_project_folder(self):
         v = self.init()
-        self.write(v, "projects/vr/overview.md", note("Project", "VR", "VR project.", "[d](/projects/vr/decisions.md#1-a)"))
-        self.write(v, "projects/vr/decisions.md", note("Decisions", "VR · Decisions", "A.", "[o](overview.md)\n\n### 1 A\n"))
+        self.write(v, "projects/vr/overview.md", note("Project", "VR", "VR project.", "[d](/projects/vr/decisions/001-a.md#why)"))
+        self.write(v, "projects/vr/decisions/001-a.md", note("Decision", "A", "A.", "[o](../overview.md)\n\n## Why\n"))
         self.write(v, "areas/games.md", note("Area", "Games", "Games.", "[vr](/projects/vr/overview.md)"))
         self.kb("index", "--vault", "personal")
         self.git(v, "add", "-A")
@@ -1620,8 +1794,8 @@ class TestMv(KbCase):
         self.kb("mv", "projects/vr", "archives/2026/vr", "--vault", "personal")
         self.assertFalse((v / "projects/vr").exists())
         self.assertIn("/archives/2026/vr/overview.md", (v / "areas/games.md").read_text(encoding="utf-8"))
-        self.assertIn("/archives/2026/vr/decisions.md#1-a", (v / "archives/2026/vr/overview.md").read_text(encoding="utf-8"))
-        self.assertIn("[o](/archives/2026/vr/overview.md)", (v / "archives/2026/vr/decisions.md").read_text(encoding="utf-8"))
+        self.assertIn("/archives/2026/vr/decisions/001-a.md#why", (v / "archives/2026/vr/overview.md").read_text(encoding="utf-8"))
+        self.assertIn("[o](/archives/2026/vr/overview.md)", (v / "archives/2026/vr/decisions/001-a.md").read_text(encoding="utf-8"))
         self.assertEqual(self.kb("check", "--vault", "personal").returncode, 0)
         self.git(v, "commit", "-qm", "archive(vr): VR")
         self.assertEqual(self.git(v, "status", "--porcelain").stdout.strip(), "")
@@ -2456,8 +2630,10 @@ class TestRepoLayout(unittest.TestCase):
                 if word.startswith("references/"):
                     self.assertTrue((refs.parent / word.strip(".,)`")).is_file(), word)
         for t in ("note", "moc", "paper", "book", "article", "talk", "repository", "project", "extract",
-                  "tasks", "decisions", "facts", "area", "report"):
+                  "todo", "decision", "facts", "area", "report"):
             self.assertTrue((ROOT / "skills/llm-wiki-para/templates" / f"{t}.md").is_file(), t)
+        for t in ("tasks", "decisions"):
+            self.assertFalse((ROOT / "skills/llm-wiki-para/templates" / f"{t}.md").exists(), t)
         json.loads((ROOT / "skills/llm-wiki-para/clipper/kb-web-page.json").read_text(encoding="utf-8"))
         for skill in ("obsidian-markdown", "okf-generate", "okf-consume"):
             for f in ("LICENSE", "NOTICE.md"):

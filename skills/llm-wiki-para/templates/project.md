@@ -9,28 +9,31 @@ generated: {by: "{{agent}}", at: "{{now}}"}
 ---
 # {{project title}}
 
-## What's left
+## Goal
 
-| Item                   | Source                                                     |
-| ---------------------- | ---------------------------------------------------------- |
-| {{what is still open}} | [task-{{N}}](/projects/{{slug}}/tasks.md#{{N}}-{{anchor}}) |
+{{What the project is for, in a sentence or two.}}
+
+## Scope
+
+{{What is in and what is out.}}
+
+## Definition of done
+
+{{How you will know it is finished.}}
 
 ## Background
 
 ## Plan
 
-## Validation
+## Related
 
-## Retrospective
+- [Project map](/projects/{{slug}}/moc.md)
+- [{{shared map section}}](/resources/moc.md#{{anchor}})
+- Area: [{{area title}}](/areas/{{area}}.md)
 
 ## Records
 
-- [Project map](/projects/{{slug}}/moc.md)
-- [Tasks](/projects/{{slug}}/tasks.md)
-- [Decisions](/projects/{{slug}}/decisions.md)
+- [Todo](/projects/{{slug}}/todo.md)
+- [Log](/projects/{{slug}}/log.md)
+- [Decisions](/projects/{{slug}}/decisions/index.md)
 - [Facts](/projects/{{slug}}/facts.md)
-
-## Related
-
-- Area: [{{area title}}](/areas/{{area}}.md)
-- Code: [{{repo name}}](/resources/notes/{{repo-card}}.md)
