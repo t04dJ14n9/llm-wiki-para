@@ -661,45 +661,20 @@ def map_limit(settings: dict, rep: Report) -> int:
     return int(raw)
 
 
-FOLDER_TODO = "TODO: describe this folder."
-
-
-def folder_rows(index: Note):
-    """Yield direct child targets and their only authored field, the folder description."""
-    parent = nfc(index.rel.removesuffix("index.md"))
-    for line in index.body.splitlines():
-        match = LINK_RE.match(line, 2) if line.startswith("- [") else None
-        if not match:
-            continue
-        link = Link(match)
-        path, suffix = link.split()
-        target = resolve_target(index.vault, index.rel, path)
-        if link.external or suffix or not target or not target.startswith(parent):
-            continue
-        if not re.fullmatch(r"[^/]+/index\.md", target[len(parent):]):
-            continue
-        tail = line[match.end():]
-        description = tail[3:].strip() if tail.startswith(" - ") else ""
-        yield target, description
-
-
-def read_folder_descriptions(notes: list[Note]) -> dict[str, str]:
-    return {target: desc for n in notes if n.path.name == "index.md" and is_index_dir(n.vault, n.path.parent)
-            for target, desc in folder_rows(n) if desc}
-
-
 def note_description(note: Note) -> str:
     # Keep a bare URL in a captured source's description from creating a second link.
     return re.sub(r"(?<!\S)(?:https?://|www\.)[^\s<>`]+(?<![.,;:!?])", r"`\g<0>`", note.description)
 
 
-def index_body(vault: Path, subdirs: list[Path], children: list[Note], descriptions: dict[str, str]) -> str:
-    """A flat directory listing, independent of map topics and display titles."""
+def index_body(vault: Path, subdirs: list[Path], children: list[Note]) -> str:
+    """A flat directory listing, independent of map topics and display titles.
+
+    A folder row is only the folder's name and link. Each folder's own index
+    is generated and has no frontmatter, so there is no description to show."""
     lines = []
     for folder in subdirs:
         target = nfc(folder.relative_to(vault).as_posix()) + "/index.md"
-        desc = descriptions.get(target) or FOLDER_TODO
-        lines.append(f"- [{escape_text(nfc(folder.name) + '/')}]({link_path(target)}) - {desc}")
+        lines.append(f"- [{escape_text(nfc(folder.name) + '/')}]({link_path(target)})")
     for note in sorted(children, key=lambda item: nfc(item.path.name)):
         label = escape_text(nfc(note.path.stem))
         desc = f" - {note_description(note)}" if note.description else ""
@@ -799,11 +774,9 @@ def staged_index_dirs(vault: Path) -> set[Path]:
 
 
 def plan_indexes(vault: Path, notes: list[Note] | None = None, tracked: set[str] | None = None,
-                 *, descriptions: dict[str, str] | None = None, scope: set[Path] | None = None) -> dict[Path, str | None]:
+                 *, scope: set[Path] | None = None) -> dict[Path, str | None]:
     """Index typed notes and their ancestors. None retires a previously generated listing."""
     notes = notes if notes is not None else load_notes(vault)
-    if descriptions is None:
-        descriptions = read_folder_descriptions(notes)
     dirs = {vault}
     indexes = {}
     children: dict[Path, list[Note]] = {}
@@ -843,7 +816,7 @@ def plan_indexes(vault: Path, notes: list[Note] | None = None, tracked: set[str]
         elif d not in dirs:
             changes[path] = None
             continue
-        new = index_body(vault, subdirs.get(d, []), children.get(d, []), descriptions)
+        new = index_body(vault, subdirs.get(d, []), children.get(d, []))
         if d == vault and current:
             # Keep the original OKF header, including comments, BOM and line endings.
             header = current.text.removesuffix(current.body).rstrip("\n")
@@ -916,7 +889,6 @@ def cmd_index(args) -> int:
         return 1 if changes or handwritten else 0
     if args.staged:
         snapshot = {n.path: n for n in notes if n.path.name == "index.md"}
-        staged_descriptions = read_folder_descriptions(notes)
         for p, text in list(changes.items()):
             if p.resolve() != p:
                 if args.git_add:
@@ -932,9 +904,7 @@ def cmd_index(args) -> int:
                 stage_without_overwriting(vault, p, text)
                 del changes[p]
             elif (text is None or not live or (p != root.path and not is_generated_index(live))
-                  or (p == root.path and live.text.removesuffix(live.body) != root.text.removesuffix(root.body))
-                  or any(desc and desc != FOLDER_TODO and desc != staged_descriptions.get(target)
-                         for target, desc in folder_rows(live))):
+                  or (p == root.path and live.text.removesuffix(live.body) != root.text.removesuffix(root.body))):
                 raise SystemExit(f"kb: refusing to overwrite unstaged changes in {p.relative_to(vault)}")
     for p, text in changes.items():
         apply_index(vault, p, text)
@@ -1246,11 +1216,6 @@ def check_vault(vault: Path, *, only: set[str] | None = None, fix: bool = False)
                 rep.err(rel, f"frontmatter does not parse: {n.error}")
             continue
         if name == "index.md":
-            if reported(rel) and is_index_dir(vault, n.path.parent):
-                for target, desc in folder_rows(n):
-                    if target in existing and (not desc or desc == FOLDER_TODO):
-                        rep.warn(rel, f"missing folder description for {target.removesuffix('index.md')} "
-                                 "(replace the placeholder in this index)")
             if n is not root and n.has_fm and reported(rel):
                 rep.err(rel, "only the root index.md may have frontmatter (OKF section 8)")
         elif name == "log.md":
@@ -1755,18 +1720,6 @@ def cmd_mv(args) -> int:
             edits.append((ln.start, ln.end, _rebuild(ln, link_path(moved_target or target) + suffix)))
         return edits
 
-    def moved_descriptions(notes):
-        # A folder row is part of its parent. Its sentence can contain authored links too.
-        descriptions = {}
-        for target, desc in read_folder_descriptions(notes).items():
-            moved = nfc(remap(target) or target)
-            old_parent = (Path(target).parent.parent / "index.md").as_posix()
-            new_parent = (Path(moved).parent.parent / "index.md").as_posix()
-            for a, b, replacement in reversed(link_edits(desc, old_parent, new_parent)):
-                desc = desc[:a] + replacement + desc[b:]
-            descriptions[moved] = desc
-        return descriptions
-
     match_titles = vault_settings(vault).get("titles") == "filename"
 
     def move_plan(notes):
@@ -1820,16 +1773,16 @@ def cmd_mv(args) -> int:
                     text = text[:a] + r + text[b:]
                 rewrites[new_rel_of_note] = text
 
-        return rewrites, moved_descriptions(notes), skipped
+        return rewrites, skipped
 
     # Plan the two snapshots separately. A draft in a moved folder or an inbound
     # link must never become part of the staged note or its generated listing.
-    rewrites, descriptions, skipped = move_plan(load_notes(vault))
+    rewrites, skipped = move_plan(load_notes(vault))
     use_git = in_git(vault)
     new_files = []
     if use_git:
         staged_notes, _ = staged_snapshot(vault)
-        staged_edits, staged_descriptions, _ = move_plan(staged_notes)
+        staged_edits, _ = move_plan(staged_notes)
     for old, new in moves:
         (vault / new).parent.mkdir(parents=True, exist_ok=True)
         tracked = use_git and git(vault, "--literal-pathspecs", "ls-files", "--error-unmatch", "--", old).returncode == 0
@@ -1863,7 +1816,7 @@ def cmd_mv(args) -> int:
     for rel in skipped:
         warn(f"warning: {rel} is not UTF-8, so its links to the moved file were not rewritten")
     notes = load_notes(vault)
-    changes = plan_indexes(vault, notes, descriptions=descriptions)
+    changes = plan_indexes(vault, notes)
     for p, t in changes.items():
         apply_index(vault, p, t)
     # Check the final listings, so just-removed rows do not trigger warnings.
@@ -1881,11 +1834,7 @@ def cmd_mv(args) -> int:
         staged_changes = {vault / rel: text for rel, text in staged_edits.items()}
         scope = staged_index_dirs(vault)
         scope.update(p.parent for p in staged_changes)
-        prior = read_folder_descriptions(updated)
-        for target, desc in staged_descriptions.items():
-            if prior.get(target) != desc:
-                scope.add((vault / target).parent.parent)
-        staged_changes.update(plan_indexes(vault, updated, tracked, descriptions=staged_descriptions, scope=scope))
+        staged_changes.update(plan_indexes(vault, updated, tracked, scope=scope))
         matching = {}
         for path, text in staged_changes.items():
             if text is None or (path.resolve() == path and path.is_file() and Note(vault, path).text == text):
@@ -2034,7 +1983,7 @@ This folder is an llm-wiki-para knowledge vault and an OKF 0.3 bundle. Use the l
 - Keep reusable notes in `resources/notes/` and project-specific notes in the project’s `notes/` folder. Use one sibling `moc.md` per collection with subject headings and nested subtopics. Split a section when its direct entries exceed `moc_group_limit` (default 20).
 - Project logs are append-only. Add new tasks, decisions and facts last. Preserve existing entries in full.
 - Knowledge stays in `resources/` for life; finished projects and areas move to `archives/<slug>` with `kb.py mv`.
-- `kb.py index` lists direct typed notes (including extracts) and subfolders that contain a typed note at any depth. Skip `assets/`, `inbox/`, dot paths and symlinks. Only the root index has OKF frontmatter. Fill each folder placeholder in its parent’s index. Use `kb.py mv` to keep the sentence on moves.
+- `kb.py index` lists direct typed notes (including extracts) and subfolders that contain a typed note at any depth. Skip `assets/`, `inbox/`, dot paths and symlinks. Only the root index has OKF frontmatter. Folder rows are bare links with no description.
 - Keep indexes flat. List folder links first, then linked filenames without the final `.md` and their descriptions in filename order. Only maps use `##` topics and nested headings. Omit repeated H1s and generator comments.
 - Save with one Git commit per change: `<verb>(<scope>): <what changed>`, verbs ingest, note, decide, fact, task, link, archive, fix. Never push unless asked.
 """
@@ -2199,19 +2148,6 @@ def install_hook(vault: Path, report: list[str]) -> None:
     report.append(f"{shown}/pre-commit")
 
 
-def initial_folder_descriptions(language: str) -> dict[str, str]:
-    """Seed the conventional folders once when creating a vault. Later edits live in the parent."""
-    descriptions = {
-        "archives": ("Finished projects and retired areas.", "已结束的项目和停止维护的职责。"),
-        "areas": ("Ongoing responsibilities and their standards.", "长期职责、工作标准与回顾安排。"),
-        "daily": ("Daily plans, observations and reviews.", "每日计划、观察与回顾。"),
-        "projects": ("Active projects with their goals, work logs and supporting notes.", "进行中的项目及其目标、日志和专题资料。"),
-        "resources": ("Shared knowledge and sources organized by subject.", "按主题整理的通用知识与来源资料。"),
-        "resources/notes": ("Reusable notes, original source texts and additional extracts.", "跨项目复用的笔记、来源原文与补充摘录。"),
-    }
-    return {path + "/index.md": pair[1 if language == "zh-CN" else 0] for path, pair in descriptions.items()}
-
-
 def cmd_init(args) -> int:
     target = Path(args.vault).expanduser() if args.vault else None
     if target is None:
@@ -2280,9 +2216,7 @@ def cmd_init(args) -> int:
             add_file(f".wiki/templates/{t.name}", read(t))
 
     initial_notes = load_notes(vault)
-    descriptions = initial_folder_descriptions(language)
-    descriptions.update(read_folder_descriptions(initial_notes))
-    for p, t in plan_indexes(vault, initial_notes, descriptions=descriptions).items():
+    for p, t in plan_indexes(vault, initial_notes).items():
         rel = p.relative_to(vault).as_posix()
         existed = p.exists()
         if t is None or (existed and rel not in added):

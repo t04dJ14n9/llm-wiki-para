@@ -30,7 +30,7 @@ Drop a paper into `inbox/`. Ask your agent to file it, cite the exact passage, a
 | `resources/notes/recall.md` | The complete source text and a link to the original paper |
 | `resources/notes/review.md` | Your explanation and a citation such as `[p. 7](/assets/recall.pdf#page=7)` |
 | `projects/study/decisions.md` | A dated decision that links back to the evidence |
-| `index.md` | The top-level folders and notes, each with a short description |
+| `index.md` | The top-level folders, then notes with a short description |
 
 Open the vault with Obsidian, VS Code or any Markdown editor. For side-by-side notes and papers, **VSCodian** adds Live Preview, PDF highlights and links back to the quoted passage in VS Code and Cursor.
 
@@ -60,7 +60,7 @@ vault/
 
 **Find a file.** Start at `index.md`. Each index is a flat list of immediate children. Folders come first, then notes in ascending filename order. Each note link shows the filename without `.md` followed by a short description. A folder appears once it contains a Markdown file with a nonempty `type` anywhere in its tree. Maps and extracts count. Use `kb.py find <words>` to search across the vault or `rg` to search the text.
 
-**Describe a folder.** After adding the first typed note, run `kb.py index`. Replace each new folder’s placeholder in its parent’s index, for example `- [study/](/projects/study/index.md) - A plan to study recall intervals.` Later edits to a note’s description update only the index beside it. Moving the last typed note out of a branch removes its generated indexes and folder rows. Preview changes with `kb.py index --check`.
+**Folder rows.** After adding the first typed note, run `kb.py index`. A folder row is just its name and link, for example `- [study/](/projects/study/index.md)`. To say what a folder holds, write it in a note inside it, such as `overview.md`. Later edits to a note’s description update only the index beside it. Moving the last typed note out of a branch removes its generated indexes and folder rows. Preview changes with `kb.py index --check`.
 
 **Browse by subject.** Open `moc.md` in Outline to see topics and nested subtopics. A Kubernetes map might branch into networking and the control plane. `kb.py check` warns when a map section exceeds 20 direct entries. Set `moc_group_limit` in `.wiki/kb.yaml` to change that threshold.
 
