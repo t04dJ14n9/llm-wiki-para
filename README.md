@@ -9,7 +9,7 @@ llm-wiki-para is a lightweight knowledge base construction skill for coding agen
 - **Generated indexes:** every folder gets an `index.md` built from the notes' one-line descriptions, rebuilt by a pre-commit hook and checked by `kb.py check`.
 - **Plain, portable Markdown:** root-relative links that GitHub, Obsidian, VS Code and OKF all follow, diagrams as inline Mermaid, a markdownlint config, and OKF 0.3 compatibility for any OKF reader.
 - **Compatible with Obsidian:** open the vault folder as an Obsidian vault. Notes use Markdown links Obsidian follows, and the bundled obsidian-markdown skill teaches the agent Obsidian's callouts, embeds and properties.
-- **Ready to open:** `kb.py init` sets up Git LFS, the pre-commit hook, Obsidian's link, attachment and new-note settings, and VS Code's search exclusions and file nesting.
+- **Ready to open:** `kb.py init` sets up Git LFS, the pre-commit hook, Obsidian's link, attachment and new-note settings, VS Code's search exclusions and file nesting, and Lumière's folder links (a link to a folder opens its `index.md`).
 - **One skill, four agents:** llm-wiki-para is a thin skill plus one standard-library script. It runs in **Claude Code** (as a plugin), **Codex**, **Cursor** and **Gemini CLI** (installed with `npx skills`).
 
 llm-wiki-para is best used together with [Lumière](https://github.com/t04dJ14n9/Lumiere), a VS Code extension (`t04dJ14n9.lumiere`) for reading and editing Markdown and PDFs side by side: it follows llm-wiki-para's root-relative links, opens passage links at the quoted words, and shows each PDF's backlinks while you read. llm-wiki-para doesn't need it: any editor that opens Markdown, including Obsidian and plain VS Code, works with the same vault.
