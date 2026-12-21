@@ -9,8 +9,10 @@ projects/<slug>/
   facts.md        type: Facts. What the project found out
   moc.md          type: MOC. Topics and subtopics
   notes/          project-specific reports, sources and notes
-    index.md      generated from moc.md when notes are present
+    index.md      direct notes in map order, including typed extracts
 ```
+
+After `kb.py index`, describe the project in `projects/index.md` and its `notes/` folder in `projects/<slug>/index.md`. Replace just the placeholder after each folder link. Editing `overview.md` updates the note’s own row in the project index.
 
 Link the project map from `overview.md`. Put reusable knowledge in `resources/notes/` and link it from the project. Put project-specific plans, test results and evidence in `notes/` and list them under subject headings in `moc.md`. Apply the same heading and size rules as the shared map (conventions.md, Maps). A new project can start with links to its overview and logs under a descriptive subject and add `notes/` with its first supporting note. Keep the layout when archiving.
 

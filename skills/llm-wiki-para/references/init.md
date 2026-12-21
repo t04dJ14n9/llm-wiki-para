@@ -13,9 +13,11 @@ Steps for the agent:
 
 What init creates: folders (inbox, assets, projects, areas, resources/notes, archives, daily when the daily extension is on), a shared `resources/moc.md` map, the root `index.md` with OKF keys, `AGENTS.md` (no `CLAUDE.md`: Claude Code reads `AGENTS.md` itself), `.wiki/kb.yaml`, LFS lines in `.gitattributes` (every file in `/assets/`, plus PDFs and images anywhere), `.wiki/cache/` (gitignored, for downloads before they are placed), llm-wiki-para's keys merged into `.obsidian/app.json` (Markdown links with absolute paths, attachments in `assets`, new notes in `inbox`), and `.obsidian/daily-notes.json` putting daily notes in `daily/` as `YYYY-MM-DD.md` when the daily extension is on and `.vscode/settings.json`, the Web Clipper template, `.markdownlint-cli2.jsonc` (markdownlint's defaults with llm-wiki-para's few changes), folder indexes, `git init`, `git lfs install --local`, a pre-commit hook, and one commit `chore(vault): set up llm-wiki-para`.
 
-## Root catalog
+## Folder indexes
 
-`init` creates the OKF root frontmatter and the first catalog. When updating an existing vault, preserve any useful introductory text in `README.md` before running `kb.py index`. That command replaces the full body of `index.md` with a catalog of every typed Markdown file under nested folder headings. Maps and indexes start at level two, without a repeated title or a generated comment. See [catalog and folder indexes](conventions.md#catalog-and-folder-indexes).
+`init` creates an `index.md` for every folder except `assets/`, `inbox/` and dot folders. Each lists only its immediate subfolders and typed notes, including extracts. The root index keeps the OKF header. All other indexes start directly with their listing.
+
+A new vault starts with descriptions for its standard folders in the vault language. When adding a folder later, run `kb.py index` and replace the placeholder in the parent’s index. `kb.py check` flags missing descriptions. Use `kb.py mv` to carry them across moves. Existing indexes are preserved by `init`. Follow the [migration steps](conventions.md#migrating-the-recursive-catalog-from-pr-5) to upgrade an older root catalog.
 
 ## Map size
 
@@ -44,9 +46,9 @@ Init merges these keys into `.vscode/settings.json` and leaves any value already
 }
 ```
 
-- In VS Code Explorer, the reverse nesting rule keeps `AGENTS.md`, `index.md` and `README.md` visible together at the root. If an existing workspace hides the catalog with the conditional `files.exclude` rule for `index.md` next to `AGENTS.md`, remove that one exclusion.
+- In VS Code Explorer, the reverse nesting rule keeps `AGENTS.md`, `index.md` and `README.md` visible together at the root. If an existing workspace hides the root index with the conditional `files.exclude` rule for `index.md` next to `AGENTS.md`, remove that one exclusion.
 - Inside a notes folder, expand `index.md` to see the other Markdown files. PDFs, images and folders remain separate. The nesting exception matches a sibling `AGENTS.md` by name, so keep that rules file at the root.
 - If nesting is disabled or a custom nesting rule conflicts with the root layout, `init` keeps your values.
-- With the folder-note setting, link to a project folder such as `/projects/reading/` to open its index. For folders without an index, link directly to the map or note, for example `/resources/moc.md`. Other editors may ignore the setting.
+- With the folder-note setting, link to a project folder such as `/projects/reading/` to open its index. Generated links point directly to `/projects/reading/index.md` so other editors can follow them. To open a specific map, link to it directly, for example `/resources/moc.md`.
 - **Search:** search and quick open cover live notes only. Originals in `/assets/`, archived projects and areas, and tool folders stay out. `search.exclude` only lists folders to skip, so `inbox/` stays searchable for drops waiting to be ingested. To find an archived note or an original, turn off "Use Exclude Settings and Ignore Files" (the gear icon) in the search panel.
 - **Optional:** `"explorer.sortOrder": "filesFirst"` lists `index.md` above a folder's subfolders. llm-wiki-para doesn't set it, since it changes every folder's order. `files.watcherExclude` is not set either, so the explorer still shows new attachments as they land.

@@ -4,7 +4,7 @@
 
 ```text
 ~/vaults/<name>/
-  index.md            OKF frontmatter and the generated catalog of all typed Markdown files.
+  index.md            OKF frontmatter and links to top-level folders and typed notes.
   AGENTS.md           vault rules, read by every agent (Claude Code 2.1.277+ reads it when there is no CLAUDE.md)
   inbox/              drops waiting to be ingested (no type needed)
   assets/             every attachment, flat: pasted images, each source's original named after its note (Git LFS)
@@ -20,44 +20,46 @@
   .obsidian/app.json  link and attachment settings that Obsidian and other editors read
 ```
 
-## Catalog and folder indexes
+## Folder indexes
 
-Run `kb.py index` from the vault root. It keeps the root `index.md` frontmatter, including `okf_version`, `title`, `description` and `license`, and replaces the entire body. Before the first run on an older vault, move any introduction or setup instructions you want to keep to `README.md`.
+Run `kb.py index` at the vault root. Every folder, including the root, `resources/`, `archives/` and empty folders, gets an `index.md` for its **direct children**. Skip `assets/`, `inbox/`, dot paths and symlinks. An empty listing reads `Nothing here yet.` Only the root index has frontmatter. It keeps the bundle’s `okf_version`, `title`, `description`, `license` and any other header fields. Lower indexes with frontmatter violate OKF §8.1 (E004).
 
-Every Markdown file in the bundle with a nonempty string `type` gets one row, including secondary extracts, project notes, daily notes, archived files and typed inbox entries. The scanner skips dot paths, symlinks and files without a type. Sort siblings by Unicode name. Each folder gets a heading with its own name and a trailing slash. Start at `##` and nest one level per subfolder, even when a parent has no typed files. For paths deeper than five folders, combine the remaining names at Markdown’s heading limit of `######`. `## ./` groups files directly at the root. The link label drops only the final `.md`. The description comes from the file’s frontmatter.
+For example, `projects/study/index.md` can contain these entries.
 
 ```markdown
-## projects/
+## Folders
 
-### study/
+- [notes/](/projects/study/notes/index.md) - Measurements and plans for the study.
 
-- [moc](/projects/study/moc.md) - Study topics and evidence.
-- [overview](/projects/study/overview.md) - Goals and current progress.
+## MOC
 
-#### notes/
+- [Study topics](/projects/study/moc.md) - Questions and evidence grouped by subject.
 
-- [trial](/projects/study/notes/trial.md) - Results of the first trial.
+## Project
+
+- [Study plan](/projects/study/overview.md) - Goals and current progress.
 ```
 
-### Which folders get an index?
+The report `projects/study/notes/trial.md` appears only in `projects/study/notes/index.md`. Each note supplies its own display title and one-sentence `description`. Include Markdown files with a nonempty string `type`, including `Extract`. Skip untyped files such as the usual `README.md` and `AGENTS.md`, as well as the reserved `index.md` and `log.md`.
 
-A list of notes earns its place by showing descriptions in one view. A page that only repeats the folders visible in the file explorer adds another step. The rule depends on what the folder contains, so a collection keeps its index as it grows from one note to ten.
+Folders come first, sorted by name. Group notes by type and sort by filename, with daily notes newest first. A collection’s `notes/index.md` follows its [map](#maps) in topic order. Maps retain nested topic headings. Maps and indexes omit the repeated H1 and generator comment.
 
-| Folder or page | Behavior |
-| --- | --- |
-| Vault root | Always keep the complete OKF catalog, including the contents of folders without indexes. |
-| `projects/` | Keep the project directory. Each project links to its own index and gets its description from `overview.md`. |
-| Active and archived project roots | Keep the local entry point for the overview, map, logs and any indexed subfolders. |
-| `notes/`, `areas/`, `daily/` and other collections | List direct typed notes, even a single one. Secondary extracts appear separately only in the root catalog. |
-| `resources/` with only `moc.md` and subfolders | Open the map directly. Use `resources/notes/index.md` for the generated list. |
-| Empty folders or containers such as `archives/` holding only project folders | Omit the intermediate listing. The nested headings in the root catalog still lead to every project. |
-| `inbox/` and `assets/` | Leave the folder without a generated listing. |
+### Describe a folder in its parent
 
-An explicit link from an authored page keeps a folder index available. The generator drops an obsolete listing only when it recognizes the generated format. A list consisting entirely of headings and local link rows can look generated. Put custom introductions in a separate page and keep topic order in the map.
+The only text to edit in a generated listing is the sentence after ` - ` on a **folder** row. For the example above, edit the sentence about measurements in `projects/study/index.md`. Describe the study itself in `projects/index.md`. The overview has its own independent note description.
 
-Folder indexes use display titles. They group entries by map topic in `notes/` and by type elsewhere. Maps and indexes start with their first section, without an H1 or a generated comment. The root catalog and maps keep their title in frontmatter.
+- For a new folder, run `kb.py index` and replace `TODO: describe this folder.` in its parent. Stage that edit with the folder. `kb.py check` warns about missing note descriptions and outstanding placeholders.
+- Regeneration matches folder rows by link target after percent-decoding and Unicode NFC normalization. It rebuilds labels and links, keeps the sentence and drops rows for removed folders.
+- Use `kb.py mv` to rename or move a folder. Its sentence follows it, even across parents. A manual filesystem move loses that association. Restore the description in the new parent if needed.
+- A note description change updates only its own folder’s index. Moving a note between existing folders updates those two listings. The pre-commit hook reads the staged snapshot and leaves unrelated drafts out of the commit.
 
-`kb.py index --check` reports stale indexes and marks obsolete generated listings with `(remove)` without changing files. Running `kb.py index` applies both updates and removals. `kb.py check` also flags them, and `kb.py check --fix` regenerates them. The pre-commit hook builds from staged files and preserves unstaged edits to indexes. Only authored links count toward the orphan check, since a generated catalog includes every note automatically.
+`kb.py index --check` previews stale or handwritten indexes. `kb.py check` also reports them. `kb.py index` and `kb.py check --fix` rebuild generated listings. A handwritten lower index with prose is left intact. A page made entirely of headings and local link rows can look generated. Keep custom prose in a note and use maps for curated navigation. Only authored links count toward the orphan check.
+
+### Migrating the recursive catalog from PR #5
+
+1. Keep any root introduction in `README.md`. Move handwritten material out of lower indexes and keep a copy until reviewed. Redirect links to former catalog headings to the relevant folder’s `index.md` or a map topic.
+2. Run `kb.py index --check` to preview the affected paths, then `kb.py index`. This replaces the root body, restores missing intermediate indexes and reuses existing folder sentences. A previously copied project overview description becomes an independent sentence in the parent.
+3. Run `kb.py check` and fill in any missing folder descriptions in their parents. Review the changes, then run `kb.py index --check` and `kb.py check --okf`. Search across folders with `kb.py find <words>` for filenames, titles and descriptions or `rg` for text.
 
 ## Frontmatter
 
@@ -117,7 +119,7 @@ Link each supporting note from its map. Start a list item with the note link and
 
 `kb.py check` warns when a section exceeds **20 direct entries**. Set `moc_group_limit: 30` in `.wiki/kb.yaml` to allow 30. Only a list item starting with a link into the sibling `notes/` counts. Links in descriptions, fenced examples and child sections do not count toward the parent. Each child has its own limit. Split an oversized section into named subtopics and keep each entry with the subject it explains. The checker reports a heading and count and leaves the editorial choice to you.
 
-`kb.py index` builds `notes/index.md` from the map’s subject and entry order. When a note appears more than once, its first subject wins. Unlisted notes are still discoverable under `Unmapped`. A deprecated note follows its named replacement if mapped and otherwise appears under `Deprecated`. Keep every note’s OKF type intact.
+`kb.py index` builds `notes/index.md` from the map’s subject and entry order. When a note appears more than once, its first subject wins. Unlisted extracts appear under `Extract` and other unlisted notes under `Unmapped`. A deprecated note follows its named replacement if mapped and otherwise appears under `Deprecated`. Keep every note’s OKF type intact.
 
 When consolidating older maps, preserve descriptions, related links, open questions and source citations. Redirect incoming links to the appropriate heading. Confirm every destination before retiring the old files. `init` adds missing files and leaves existing maps alone.
 

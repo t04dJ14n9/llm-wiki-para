@@ -15,7 +15,7 @@ kb.py find --repo                   the Repository card for the repo in the curr
 kb.py check [--staged] [--fix] [--archive] [--okf | --okf-raw]   check the vault and optionally run OKF
 kb.py check --delete-unreferenced   list assets nothing links to and offer to delete them (asks)
 kb.py extract /assets/<file> [--project projects/<slug>]   source note (--secondary for another file)
-kb.py index [--check]               regenerate the full root catalog and folder indexes, or list stale files
+kb.py index [--check]               rebuild each folder’s list of direct children or report stale indexes
 kb.py mv <from> <to>                move or rename, with every link (and /assets/<slug>.* and its extracts when a source note is renamed)
 kb.py sync [--vault v]              fetch and fast-forward only; never merges or pushes
 kb.py log [path] [--since 7.days]   history from Git, in OKF log.md shape
@@ -38,12 +38,12 @@ If no session hook already reported a sync this session, run `kb.py sync --vault
 
 ## Find a note
 
-- **Search the whole vault** in the root `index.md`. Each Markdown file with a nonempty `type` appears once, including secondary extracts, daily notes, archives and typed inbox entries. Untyped files stay out. Search by filename or description. In Outline, follow `## projects/` → `### study/` → `#### notes/`. Each heading names just its folder.
-- **Browse by subject** in `resources/moc.md` or a project’s `moc.md`. Start with `##` topics and nest subtopics under them. Maps and indexes omit the repeated H1 and generator comment. Map links define membership, so notes need no extra fields to track which maps they came from.
-- **Browse one folder** through `projects/index.md`, a project’s own index, or a list of its direct notes. A short list still shows descriptions. There is no minimum note count. Skip redundant listings where only a map or subfolders remain, such as `resources/` and `archives/`. Keep explicitly linked indexes and handwritten prose. Preview removals with `kb.py index --check`. See [catalog and folder indexes](references/conventions.md#catalog-and-folder-indexes).
+- **Browse by folder** from the root `index.md`. Each folder lists its direct subfolders and Markdown notes with a nonempty `type`, including extracts. Skip untyped files, `assets/`, `inbox/` and dot folders. Even empty folders, `resources/` and `archives/` get an index.
+- **Browse by subject** in `resources/moc.md` or a project’s `moc.md`. Use `##` topics and nested subtopics. Maps and indexes omit the repeated H1 and generator comment. Map links define membership.
+
 - **In VS Code**, keep `AGENTS.md`, `README.md` and `index.md` visible together. Fold notes under their folder’s index. VSCodian’s Projects view offers the shared map, project overviews, maps and logs, with archives collapsed. Follow the maps to individual notes.
 
-Use `kb.py find` for titles and descriptions, `rg` for bodies and `kb.py log --since 7.days` for recent changes. Before creating a note, check its map or project for existing coverage. For exact quotes or numbers, read and cite the source note. Use okf-consume for questions about trust, verification or staleness and for other OKF bundles.
+Use `kb.py find` for filenames, titles and descriptions across the vault, `rg` for bodies and `kb.py log --since 7.days` for recent changes. Before creating a note, check its map or project for existing coverage. For exact quotes or numbers, read and cite the source note. Use okf-consume for questions about trust, verification or staleness and for other OKF bundles.
 
 ## Write
 
@@ -53,10 +53,10 @@ Each note is an OKF 0.3 concept, so the okf-generate skill's Rules apply to ever
 
 1. Folders and file names follow this page, not okf-generate's `tables/` or `metrics/`.
 2. Links start at the vault root (`/resources/...`), not relative to the file.
-3. `kb.py index` keeps the OKF root frontmatter and replaces the entire catalog body. Keep introductions in `README.md` and curated navigation in `moc.md`.
+3. `kb.py index` regenerates each listing. Only the root index has OKF frontmatter. Keep introductions in `README.md`. Edit a note’s description in its frontmatter. For a folder, replace `TODO: describe this folder.` after its link in the **parent’s** index. This sentence is the only editable part of a listing. See [folder indexes](references/conventions.md#folder-indexes).
 4. There is no `log.md`, because Git is the log (`kb.py log`).
 5. Every note states `status`, `stable` included.
-6. A move or rename uses `kb.py mv`, which rewrites every link, so no deprecated stub stays at the old path.
+6. Use `kb.py mv` to carry the folder description to the new parent and rewrite links on moves and renames.
 
 Put **analysis, takeaways and recall questions** in concept notes (`type: Note`). Link the source note and cite claims with a page (`[p. 4](/assets/<slug>.pdf#page=4)`), heading or timestamp. For other claims use a `[^id]` footnote whose `id` is in `sources`.
 
@@ -78,7 +78,7 @@ Put **analysis, takeaways and recall questions** in concept notes (`type: Note`)
 
 ## Save
 
-1. Run `kb.py index`, then `kb.py check`. Fix every error. `kb.py check --fix` applies filename titles when configured, makes links root-relative and regenerates indexes. Repair broken links and link any unreferenced asset from its note. Delete assets only with the user’s approval, using `kb.py check --delete-unreferenced --yes`.
+1. Run `kb.py index`, then `kb.py check`. Fill in missing descriptions and fix every error. `kb.py check --fix` applies filename titles when configured, makes links root-relative and regenerates indexes. Repair broken links and link any unreferenced asset from its note. Delete assets only with the user’s approval, using `kb.py check --delete-unreferenced --yes`.
    - After ingest or frontmatter changes, run `kb.py check --okf` with PyYAML or uv. It reports findings in preserved captures and tooling files separately. Use `kb.py check --okf-raw` for every upstream finding. See references/conventions.md for the scope.
    - Where Node is installed, run `npx --yes markdownlint-cli2` from the vault root. Fix findings in the notes you wrote. Regenerate indexes if the fixes affect their contents.
 2. Stage only the files you touched and the indexes they affected. Name each file in `git add` to avoid staging another session’s changes. Run `kb.py check --staged`. The pre-commit hook rebuilds indexes from staged notes and checks them again. A fresh clone gets the hook when you run `kb.py init`.

@@ -30,7 +30,7 @@ Drop a paper into `inbox/`. Ask your agent to file it, cite the exact passage, a
 | `resources/notes/recall.md` | The complete source text and a link to the original paper |
 | `resources/notes/review.md` | Your explanation and a citation such as `[p. 7](/assets/recall.pdf#page=7)` |
 | `projects/study/decisions.md` | A dated decision that links back to the evidence |
-| `index.md` | A searchable catalog of every typed Markdown file |
+| `index.md` | The top-level folders and notes, each with a short description |
 
 Open the vault with Obsidian, VS Code or any Markdown editor. For side-by-side notes and papers, **VSCodian** adds Live Preview, PDF highlights and links back to the quoted passage in VS Code and Cursor.
 
@@ -58,13 +58,13 @@ vault/
 └── daily/               Optional plans and review prompts
 ```
 
-**Find a file.** The root `index.md` lists every Markdown file with a nonempty `type`, including secondary extracts, daily notes, archives and typed inbox entries. Expand a folder in Outline to see its projects and their nested note folders. Search by filename or description. `kb.py index` keeps the OKF frontmatter and replaces the entire body. Keep any introduction in `README.md`. Use `kb.py index --check` to see what needs rebuilding.
+**Find a file.** Start at `index.md` and follow a folder link to its own index. Every folder, even an empty one, lists only its immediate subfolders and Markdown files with a nonempty `type`. This includes typed extracts. The generator skips `assets/`, `inbox/` and dot folders. Use `kb.py find <words>` to search across the vault or `rg` to search the text.
 
-**Browse by subject.** Open `moc.md` in the editor’s Outline. Each heading is a topic, with smaller topics nested beneath it. A Kubernetes map might branch into networking and the control plane. The same layout works for shared resources and for each active or archived project.
+**Describe a folder.** Run `kb.py index`, then replace the placeholder after the folder link in its parent’s index. For example, in `projects/index.md` write `- [study/](/projects/study/index.md) - A plan to study recall intervals.` The generator keeps that sentence. Each note supplies its own title and description. Updating a note changes only the index beside it, so independent projects can change without rewriting the root.
 
-In VS Code Explorer, `AGENTS.md`, `README.md` and `index.md` stay visible at the root. The catalog mirrors the directory tree. For example, a project’s notes appear under `projects/` → `study/` → `notes/`.
+**Browse by subject.** Open `moc.md` in Outline to see topics and nested subtopics. A Kubernetes map might branch into networking and the control plane. The adjacent `notes/index.md` follows the map’s order and lists each note once. `kb.py check` warns when a map section exceeds 20 direct entries. Set `moc_group_limit` in `.wiki/kb.yaml` to change that threshold.
 
-Keep the project directory, each project index and even short lists of notes. A folder such as `resources/` needs only its map and the `notes/` subfolder. The generator skips redundant indexes in these folders. The generated `notes/index.md` follows the map’s order and lists each note once. `kb.py check` warns when a section has more than 20 direct entries. Set `moc_group_limit` in `.wiki/kb.yaml` to change that threshold. The pre-commit hook rebuilds indexes and checks staged edits.
+In VS Code Explorer, `AGENTS.md`, `README.md` and `index.md` stay visible together at the root. Only the root index has OKF frontmatter. The pre-commit hook builds indexes from staged edits. See [folder indexes and migration from the recursive catalog](skills/llm-wiki-para/references/conventions.md#folder-indexes) for the format, checks and upgrade steps.
 
 **Keep the history readable.** Project logs grow in order. Git records revisions, and session sync only fast-forwards clean vaults. The optional [daily](skills/llm-wiki-para-daily/SKILL.md) and [review](skills/llm-wiki-para-review/SKILL.md) skills bring earlier material back for recall.
 
@@ -181,7 +181,7 @@ For evidence that belongs to just one project, add `--project projects/study` to
 
 Search the source note for exact quotes. Keep its text unchanged. Put analysis, takeaways and recall questions in concept notes (`type: Note`) that link the source and cite pages such as `[p. 4](/assets/<slug>.pdf#page=4)`.
 
-For another file of the same source, use `kb.py extract /assets/<slug>-2.pdf --secondary` and add the printed entry to the source note's `x-kb-files`. Maps and folder indexes list the source once. Each typed extract has its own entry in the root catalog.
+For another file of the same source, use `kb.py extract /assets/<slug>-2.pdf --secondary` and add the printed entry to the source note's `x-kb-files`. Link the source once in the map. Its folder index lists the source and each typed extract separately.
 
 ## OKF
 
