@@ -15,7 +15,7 @@ kb.py find --repo                   the Repository card for the repo in the curr
 kb.py check [--staged] [--fix] [--archive] [--okf | --okf-raw]   check the vault and optionally run OKF
 kb.py check --delete-unreferenced   list assets nothing links to and offer to delete them (asks)
 kb.py extract /assets/<file> [--project projects/<slug>]   source note (--secondary for another file)
-kb.py index [--check]               rebuild each folder’s list of direct children or report stale indexes
+kb.py index [--check]               update folder indexes or preview changes and removals
 kb.py mv <from> <to>                move or rename, with every link (and /assets/<slug>.* and its extracts when a source note is renamed)
 kb.py sync [--vault v]              fetch and fast-forward only; never merges or pushes
 kb.py log [path] [--since 7.days]   history from Git, in OKF log.md shape
@@ -38,7 +38,7 @@ If no session hook already reported a sync this session, run `kb.py sync --vault
 
 ## Find a note
 
-- **Browse by folder** from the root `index.md`. Each folder lists its direct subfolders and Markdown notes with a nonempty `type`, including extracts. Skip untyped files, `assets/`, `inbox/` and dot folders. Even empty folders, `resources/` and `archives/` get an index.
+- **Browse by folder** from the root `index.md`. Each listing covers direct children. A folder gets an index and a row in its parent when it contains a Markdown file with a nonempty `type` at any depth. Typed maps and extracts count. Skip untyped files, `index.md`, `log.md`, dot paths, symlinks, `assets/` and `inbox/`.
 - **Browse by subject** in `resources/moc.md` or a project’s `moc.md`. Use `##` topics and nested subtopics. Maps and indexes omit the repeated H1 and generator comment. Map links define membership.
 
 - **In VS Code**, keep `AGENTS.md`, `README.md` and `index.md` visible together. Fold notes under their folder’s index. VSCodian’s Projects view offers the shared map, project overviews, maps and logs, with archives collapsed. Follow the maps to individual notes.
@@ -53,7 +53,7 @@ Each note is an OKF 0.3 concept, so the okf-generate skill's Rules apply to ever
 
 1. Folders and file names follow this page, not okf-generate's `tables/` or `metrics/`.
 2. Links start at the vault root (`/resources/...`), not relative to the file.
-3. `kb.py index` regenerates each listing. Only the root index has OKF frontmatter. Keep introductions in `README.md`. Edit a note’s description in its frontmatter. For a folder, replace `TODO: describe this folder.` after its link in the **parent’s** index. This sentence is the only editable part of a listing. See [folder indexes](references/conventions.md#folder-indexes).
+3. Preview changes with `kb.py index --check`, then run `kb.py index`. Only the root index keeps OKF frontmatter. Edit note descriptions in frontmatter. Replace `TODO: describe this folder.` on each new folder row in its parent’s index. When the last typed note leaves a branch, the generator removes its obsolete indexes and folder rows. See [folder indexes](references/conventions.md#folder-indexes).
 4. There is no `log.md`, because Git is the log (`kb.py log`).
 5. Every note states `status`, `stable` included.
 6. Use `kb.py mv` to carry the folder description to the new parent and rewrite links on moves and renames.

@@ -22,7 +22,9 @@
 
 ## Folder indexes
 
-Run `kb.py index` at the vault root. Every folder, including the root, `resources/`, `archives/` and empty folders, gets an `index.md` for its **direct children**. Skip `assets/`, `inbox/`, dot paths and symlinks. An empty listing reads `Nothing here yet.` Only the root index has frontmatter. It keeps the bundle’s `okf_version`, `title`, `description`, `license` and any other header fields. Lower indexes with frontmatter violate OKF §8.1 (E004).
+Run `kb.py index` at the vault root. A folder gets an `index.md` and a row in its parent when at least one Markdown file in that folder or any descendant has a nonempty string `type`. Maps (`MOC`) and extracts (`Extract`) count. Skip untyped files, `index.md`, `log.md`, dot paths, symlinks, `assets/` and `inbox/`.
+
+Each index lists only **direct children**. The root index always keeps the bundle’s OKF header, including `okf_version`, `title`, `description`, `license` and any other fields. Lower indexes have no frontmatter (OKF §8.1, E004).
 
 For example, `projects/study/index.md` can contain these entries.
 
@@ -40,25 +42,27 @@ For example, `projects/study/index.md` can contain these entries.
 - [Study plan](/projects/study/overview.md) - Goals and current progress.
 ```
 
-The report `projects/study/notes/trial.md` appears only in `projects/study/notes/index.md`. Each note supplies its own display title and one-sentence `description`. Include Markdown files with a nonempty string `type`, including `Extract`. Skip untyped files such as the usual `README.md` and `AGENTS.md`, as well as the reserved `index.md` and `log.md`.
+The report `projects/study/notes/trial.md` appears only in `projects/study/notes/index.md`. Each note supplies its own display title and one-sentence `description`.
 
-Folders come first, sorted by name. Group notes by type and sort by filename, with daily notes newest first. A collection’s `notes/index.md` follows its [map](#maps) in topic order. Maps retain nested topic headings. Maps and indexes omit the repeated H1 and generator comment.
+Start with `## Folders` when there are child folders, sorted by name. Otherwise start with the first type heading, such as `## Project`. Group notes by type and sort by filename, with daily notes newest first. A collection’s `notes/index.md` follows its [map](#maps) in topic order. Maps start with a `##` topic and use deeper headings for subtopics. Omit the H1 and generator comment from both maps and indexes.
 
 ### Describe a folder in its parent
 
 The only text to edit in a generated listing is the sentence after ` - ` on a **folder** row. For the example above, edit the sentence about measurements in `projects/study/index.md`. Describe the study itself in `projects/index.md`. The overview has its own independent note description.
 
-- For a new folder, run `kb.py index` and replace `TODO: describe this folder.` in its parent. Stage that edit with the folder. `kb.py check` warns about missing note descriptions and outstanding placeholders.
+- The first typed note can add several folders at once. Replace `TODO: describe this folder.` in each parent’s index and stage those edits. `kb.py check` warns about missing note descriptions and outstanding placeholders.
 - Regeneration matches folder rows by link target after percent-decoding and Unicode NFC normalization. It rebuilds labels and links, keeps the sentence and drops rows for removed folders.
 - Use `kb.py mv` to rename or move a folder. Its sentence follows it, even across parents. A manual filesystem move loses that association. Restore the description in the new parent if needed.
-- A note description change updates only its own folder’s index. Moving a note between existing folders updates those two listings. The pre-commit hook reads the staged snapshot and leaves unrelated drafts out of the commit.
+- Changing a note’s description updates only its own folder’s index, even deep in the tree. When the last typed note leaves a branch, the generator removes its obsolete indexes and parent rows. It stops at the first ancestor with typed content or at the root. The pre-commit hook reads the staged snapshot.
 
-`kb.py index --check` previews stale or handwritten indexes. `kb.py check` also reports them. `kb.py index` and `kb.py check --fix` rebuild generated listings. A handwritten lower index with prose is left intact. A page made entirely of headings and local link rows can look generated. Keep custom prose in a note and use maps for curated navigation. Only authored links count toward the orphan check.
+`kb.py index --check` previews changes and removals without writing. `kb.py index` and `kb.py check --fix` rebuild listings and prune obsolete generated indexes. They preserve handwritten prose in lower indexes. Both `kb.py index --check` and `kb.py check` flag those pages for review. A page made entirely of headings and local link rows can look generated. Keep custom prose in a note and use maps for curated navigation. Only authored links count toward the orphan check.
 
 ### Migrating the recursive catalog from PR #5
 
-1. Keep any root introduction in `README.md`. Move handwritten material out of lower indexes and keep a copy until reviewed. Redirect links to former catalog headings to the relevant folder’s `index.md` or a map topic.
-2. Run `kb.py index --check` to preview the affected paths, then `kb.py index`. This replaces the root body, restores missing intermediate indexes and reuses existing folder sentences. A previously copied project overview description becomes an independent sentence in the parent.
+The [folder rule in issue #6](https://github.com/t04dJ14n9/llm-wiki-para/issues/6) also applies when upgrading from [PR #5](https://github.com/t04dJ14n9/llm-wiki-para/pull/5) or an earlier layout with indexes in empty folders.
+
+1. Keep any root introduction in `README.md`. Move handwritten material out of lower indexes and keep a copy until reviewed. Redirect links to former catalog headings or retiring indexes to a surviving index or map topic.
+2. Run `kb.py index --check` and review the planned additions, changes and removals. Then run `kb.py index`. It rebuilds the root listing, restores intermediate indexes leading to typed notes and reuses existing folder descriptions.
 3. Run `kb.py check` and fill in any missing folder descriptions in their parents. Review the changes, then run `kb.py index --check` and `kb.py check --okf`. Search across folders with `kb.py find <words>` for filenames, titles and descriptions or `rg` for text.
 
 ## Frontmatter

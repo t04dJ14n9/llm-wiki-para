@@ -15,9 +15,9 @@ What init creates: folders (inbox, assets, projects, areas, resources/notes, arc
 
 ## Folder indexes
 
-`init` creates an `index.md` for every folder except `assets/`, `inbox/` and dot folders. Each lists only its immediate subfolders and typed notes, including extracts. The root index keeps the OKF header. All other indexes start directly with their listing.
+A fresh vault starts with `resources/moc.md`, a typed map. This creates just two indexes. The root `index.md` keeps the OKF header and links to `resources/index.md`, which lists the map under `## MOC`. Empty folders such as `resources/notes/` and `archives/` have no index yet.
 
-A new vault starts with descriptions for its standard folders in the vault language. When adding a folder later, run `kb.py index` and replace the placeholder in the parent’s index. `kb.py check` flags missing descriptions. Use `kb.py mv` to carry them across moves. Existing indexes are preserved by `init`. Follow the [migration steps](conventions.md#migrating-the-recursive-catalog-from-pr-5) to upgrade an older root catalog.
+After adding the first typed note in a branch, run `kb.py index`. Replace the placeholder for each newly listed folder in its parent’s index. `kb.py check` flags missing descriptions. `kb.py mv` carries folder descriptions across moves. `init` preserves existing indexes. Follow the [migration steps](conventions.md#migrating-the-recursive-catalog-from-pr-5) to upgrade an older vault.
 
 ## Map size
 
