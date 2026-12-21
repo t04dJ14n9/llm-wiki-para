@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"$HOME/.agents/skills/llm-wiki-para/scripts/kb.py\" sync --hook",
+            "statusMessage": "Syncing knowledge vaults",
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

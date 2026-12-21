@@ -1,0 +1,32 @@
+# Starting a vault (`/llm-wiki-para:init` in Claude Code; ask for it in Codex or Cursor)
+
+`kb.py init <name>` (or a path) sets up `~/vaults/<name>/`, or adds what an existing vault lacks. It never overwrites a file and ends by listing what it added and what it left alone. Running it twice changes nothing.
+
+Options: `--lang zh-CN`, `--description "<one sentence an agent uses to pick this vault>"`, `--title`, `--timezone Europe/Berlin` (left out of `kb.yaml` when not given: the computer's local time zone is used), `--human human:<you>`, `--repo-hosts github.com,git.example.com`, `--extensions daily`, `--templates` (copy the default templates to `.wiki/templates/` to edit them), `--no-commit`, `--no-hook`.
+
+Steps for the agent:
+
+1. Ask for the vault name if the user gave none, and for a one-sentence description if the vault is new (it is how agents pick a vault later). Ask the language only if they mentioned one.
+2. Run `kb.py init <name> [options]` and show the user its list.
+3. If it printed `next: run ... setup`, run `kb.py setup --dry-run`, show the diff, and run `kb.py setup --yes` only after the user says yes. It adds the llm-wiki-para block to `~/.claude/CLAUDE.md` if `~/.claude` exists, to `~/.codex/AGENTS.md` if `~/.codex` exists, and to `~/.gemini/GEMINI.md` if `~/.gemini` exists. Cursor has no such file: run `kb.py setup --print` and ask the user to paste the block into Cursor Settings > Rules > User Rules.
+4. Tell the user two things they do once by hand, if they use them: import `.wiki/clipper/kb-web-page.json` in Obsidian Web Clipper's settings (and pick this vault there), and open the vault folder in their editor (Obsidian, VS Code or another).
+
+What init creates: folders (inbox, assets, projects, areas, resources/mocs, archives, daily when the daily extension is on), the root `index.md` with OKF keys, `AGENTS.md` (no `CLAUDE.md`: Claude Code reads `AGENTS.md` itself), `.wiki/kb.yaml`, LFS lines in `.gitattributes` (every file in `/assets/`, plus PDFs and images anywhere), `.wiki/cache/` (gitignored, for downloads before they are placed), llm-wiki-para's keys merged into `.obsidian/app.json` (Markdown links with absolute paths, attachments in `assets`, new notes in `inbox`), and `.obsidian/daily-notes.json` putting daily notes in `daily/` as `YYYY-MM-DD.md` when the daily extension is on and `.vscode/settings.json`, the Web Clipper template, `.markdownlint-cli2.jsonc` (markdownlint's defaults with llm-wiki-para's few changes), folder indexes, `git init`, `git lfs install --local`, a pre-commit hook, and one commit `chore(vault): set up llm-wiki-para`.
+
+## VS Code settings
+
+Init merges these keys into `.vscode/settings.json` and leaves any value already there alone. A file with comments is not touched at all; add the keys by hand.
+
+```json
+{
+  "explorer.fileNesting.enabled": true,
+  "explorer.fileNesting.expand": false,
+  "explorer.fileNesting.patterns": { "index.md": "*.md" },
+  "search.exclude": { "assets/**": true, "archives/**": true, ".obsidian/**": true,
+                      ".wiki/**": true, ".vscode/**": true, ".git/**": true }
+}
+```
+
+- **Nesting:** in each folder, the other Markdown files fold under `index.md`, collapsed, so the index is the one file you see beside the subfolders; expand it to see the notes. Subfolders, PDFs and images stay unnested. At the vault root, `AGENTS.md` folds under the root `index.md` too.
+- **Search:** search and quick open cover live notes only. Originals in `/assets/`, archived projects and areas, and tool folders stay out. `search.exclude` only lists folders to skip, so `inbox/` stays searchable for drops waiting to be ingested. To find an archived note or an original, turn off "Use Exclude Settings and Ignore Files" (the gear icon) in the search panel.
+- **Optional:** `"explorer.sortOrder": "filesFirst"` lists `index.md` above a folder's subfolders. llm-wiki-para doesn't set it, since it changes every folder's order. `files.watcherExclude` is not set either, so the explorer still shows new attachments as they land.

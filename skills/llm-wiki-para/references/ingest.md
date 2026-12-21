@@ -1,0 +1,61 @@
+# Ingest a source
+
+One flow for every format. A source becomes its original in `/assets/` (web pages and videos can stay online) and one source note, `resources/notes/<slug>.md`, that holds the full text unedited after an `Original:` line. What you take from it goes in concept notes.
+
+| Source | Note type | Original | Full text from |
+| --- | --- | --- | --- |
+| Paper (PDF) | Paper | `/assets/<slug>.pdf` | `kb.py extract` (pymupdf4llm) |
+| Book (PDF or EPUB) | Book | `/assets/<slug>.pdf` or `.epub` | `kb.py extract --type Book` (pymupdf4llm or pandoc) |
+| Slide deck (PPTX or PDF) | Talk | `/assets/<slug>.pptx` or `.pdf` | `kb.py extract` (python-pptx), or `--type Talk` for a PDF |
+| Word document (DOCX) | Article | `/assets/<slug>.docx` | `kb.py extract` (pandoc) |
+| Web page | Article | the URL; `/assets/<slug>.html` only on request | the Web Clipper drop, or a fetch |
+| YouTube or Bilibili video | Talk | the URL | subtitles (yt-dlp) or Whisper |
+| Image | none | `/assets/<name>.png` | none: embedded from a note |
+| Note written in Obsidian | its own type | none | none: the note is the content |
+| Code repository | Repository | stays in ghq | none: a card (code-repos.md) |
+
+## The steps
+
+1. **Duplicate check.** `kb.py find --file <file>` for a file (it compares SHA-256), `kb.py find --key <key>` for an arXiv id, DOI, ISBN or URL (any URL form of the same YouTube or Bilibili id matches). If either finds a note, open that note instead. Another edition of a book is its own source.
+2. **Slug.** A short lowercase ASCII title with hyphens (`flashattention-3`). The readable title, in any language, goes in `title`. A video id goes in `x-kb-video-id`, never in the file name, because case matters there.
+3. **Metadata from the source of record**, not from the extracted text: the arXiv API (`http://export.arxiv.org/api/query?id_list=<id>`) or Crossref (`https://api.crossref.org/works/<doi>`) for papers; the publisher or ISBN record for books; the page or the clip for web pages; the video page for talks.
+4. **Place the original.** Move it from `inbox/` to `/assets/<slug>.<ext>` (moved, never copied): `git mv` if it was committed, plain `mv` if not. Nothing links to an inbox drop yet, so this is the one move that doesn't need `kb.py mv`. A fetched file is written straight there. Git LFS takes every file in `/assets/`; `kb.py hash <file>` prints its SHA-256.
+5. **Write the source note.** `kb.py extract /assets/<slug>.<ext> --title "<title>"` writes `resources/notes/<slug>.md` with the hash, the extractor, an `Original:` line ending in `<!-- markdownlint-disable-file -->`, a blank line and the extractor's output. Its type comes from the extension (`--type` overrides). Never edit that text. For a second file of the same source (a supplement, a recording's transcript), run `kb.py extract /assets/<slug>-2.pdf --secondary` and add the printed entry under `x-kb-files` (conventions.md). Web pages and videos are written by hand, below.
+6. **Complete the frontmatter** from `templates/<type>.md`: `resource` (the canonical URL), `authors`, `published`, and the type's keys when known (`x-kb-pages`, `x-kb-isbn`, edition, `x-kb-page-offset`, speakers, channel). Summarize the source in one sentence in `description`. Keep the generated hash, extractor and generation record.
+7. **Link it** into one map in `resources/mocs/`, and into a project when it was ingested for one.
+8. **Commit** `ingest(<slug>): <title>`.
+
+Afterwards, search the source note with `rg` for exact quotes and numbers. Put analysis, takeaways and recall questions in concept notes (`type: Note`) that link the source note and cite each claim: a passage link `[p. 4](/assets/<slug>.pdf#page=4:~:text=start,end)` or a page link for a PDF, a heading link `[section](/resources/notes/<slug>.md#<heading-slug>)` for a web page, EPUB or deck, a timestamp for a video.
+
+## Per format
+
+**Paper.** For a scan with no text layer, offer `ocrmypdf` first, as a separate commit: it changes the PDF's hash, which a viewer's highlights are keyed by. If you then re-extract with `--force`, restore any completed metadata.
+
+**Book.** Capture the whole book once and read it one chapter at a time.
+
+- At ingest, read only the outline. PDF bookmarks: `uvx --from pymupdf python -c "import pymupdf,sys;[print(l,'|',t,'|',p) for l,t,p in pymupdf.open(sys.argv[1]).get_toc()]" <pdf>`. With no outline, use the printed table of contents; failing that, 30-page parts.
+- Page offset: find the PDF page that shows printed page 1; `x-kb-page-offset` is that minus 1. Links use the PDF page and the text shows the printed page: `[p. 145](/assets/<slug>.pdf#page=167)` with offset 22.
+- When asked to read chapter N, use the outline to read just those pages in the source note or PDF. Page separators mark the boundaries; `get_toc()` and `#page=` count from 1. Commit `note(<slug>): chapter N`.
+- For an EPUB, cite a heading in the book note (`[Chapter 5](/resources/notes/<slug>.md#<heading-slug>)`).
+
+**Slide deck.** For PPTX the note holds each slide's text and speaker notes under a `## Slide N` heading; cite `[slide 4](/resources/notes/<slug>.md#slide-4)`, or `[p. 4](/assets/<slug>.pdf#page=4)` for PDF slides. A recording of the talk is its own Talk note (Video, below); group both in the map.
+
+**Web page.** The clip itself becomes the Article note; the page stays online with no HTML snapshot by default.
+
+- From Obsidian Web Clipper (template `.wiki/clipper/kb-web-page.json`, or the clipper's own default template), the clip lands in `inbox/` with `title`, `resource` or `source` (the URL), `authors`, `published`, the page as Markdown and the user's highlights at the end. Move it to `resources/notes/<slug>.md` (`git mv` if tracked, `mv` if not), set `type: Article`, `status: draft`, `resource` to the canonical URL and `x-kb-extractor: obsidian-web-clipper`, and write a one-sentence `description` (templates/article.md).
+- For a URL pasted in chat, fetch readable Markdown (for example `uvx trafilatura -u <url> --markdown`) and make the same note, naming the actual tool in `x-kb-extractor`.
+- Start the body with `Original: [<site>](<URL>) <!-- markdownlint-disable-file -->` and a blank line, then the whole clip, highlights included, exactly as captured.
+- Keep remote image links as captured. If the user wants offline images, save them in `/assets/` during capture, before finishing the clip.
+- If the user asks to keep the original, save a single-file HTML copy (SingleFile or monolith) as `/assets/<slug>.html`, put its hash in `x-kb-sha256`, link it from `Original:`, and keep the canonical URL in `resource`.
+
+**Video.** The video stays online and its transcript is the Talk note.
+
+- Transcript: `uvx yt-dlp --skip-download --write-subs --write-auto-subs --sub-langs "en.*,zh.*" --convert-subs srt -o ".wiki/cache/<slug>" <url>`. Bilibili subtitles often need the user's browser cookies (`--cookies-from-browser chrome`; ask first). With no subtitles, fetch the audio only (`-x`) into the cache and transcribe it locally with Whisper, asking first since it takes a while.
+- Make `resources/notes/<slug>.md` from templates/talk.md: `type: Talk`, the canonical URL, channel or speakers, publication date, `x-kb-video-id` and `x-kb-extractor` (`yt-dlp subtitles` or `whisper`). Start the body with `Original: [video](<URL>) <!-- markdownlint-disable-file -->` and a blank line, then one paragraph per line with a `[mm:ss]` stamp and the uploader's chapters as headings. Leave the transcript unchanged; the cache files can go.
+- Cite timestamps as `https://youtu.be/<id>?t=754` or `https://www.bilibili.com/video/<BV>?t=754`. For a series or course, group the Talk notes in a map, one source note per episode watched.
+
+**Image.** An image is not a source note. Obsidian saves a pasted image straight to `/assets/`. For one dropped in `inbox/`, move it to `/assets/`, named after the note that uses it (a source's files after its slug, a project's after the project slug, as in `/assets/home-lab-network.png`), and embed it from that note: `![alt](/assets/<name>.png)`. `kb.py check` warns about a file in `/assets/` that nothing links to.
+
+**Note written in Obsidian.** New notes land in `inbox/`. File each one: pick its type and template, give it a slug, move it with `kb.py mv` to where its type lives (a concept to `resources/notes/`, a project file to `projects/<slug>/`, an area to `areas/`), fill in the frontmatter and link it from a map or project. A drop that is really a source (a clip, a pasted transcript) goes through the steps above instead.
+
+**Code repository.** The code stays in ghq; the vault gets a Repository card. See code-repos.md.

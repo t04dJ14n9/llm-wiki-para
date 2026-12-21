@@ -1,0 +1,12 @@
+{
+  "name": "llm-wiki-para",
+  "version": "0.2.0",
+  "description": "A lightweight knowledge base construction skill: vaults in ~/vaults/<name>/ as OKF 0.3 bundles in Git, with PARA folders, maps of content, one full-text note per paper, book, web page or video, passage links into PDFs, generated indexes and fast-forward-only sync. Compatible with Obsidian. One stdlib script; the same skills work in Codex, Cursor and Gemini CLI. Best used with the Lumière VS Code extension.",
+  "author": {
+    "name": "t04dJ14n9",
+    "url": "https://github.com/t04dJ14n9"
+  },
+  "repository": "https://github.com/t04dJ14n9/llm-wiki-para",
+  "license": "MIT",
+  "keywords": ["knowledge-base", "okf", "para", "moc", "obsidian", "markdown", "pdf"]
+}

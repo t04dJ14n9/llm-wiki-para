@@ -1,0 +1,23 @@
+// markdownlint-cli2 settings for a kb vault, written by `kb.py init`.
+// Run from the vault root: npx --yes markdownlint-cli2
+// markdownlint's defaults, changed only where llm-wiki-para's note format needs it.
+// A source note opts out on its Original: line (<!-- markdownlint-disable-file -->),
+// because its full text is the extractor's output and is never edited.
+{
+  "globs": ["**/*.md"],
+  // Tool settings, originals, unsorted drops and archived work are not linted.
+  "ignores": [".wiki/**", "assets/**", "inbox/**", "archives/**", "**/node_modules/**"],
+  "config": {
+    "default": true,
+    // Obsidian shows single line breaks, so prose is not hard-wrapped.
+    "MD013": false,
+    // A note has its title in frontmatter and again as its one H1.
+    "MD025": { "front_matter_title": "" },
+    // The same heading may repeat under different parents ("Example" in each section).
+    "MD024": { "siblings_only": true },
+    // A blank line is what separates consecutive callouts in Obsidian.
+    "MD028": false,
+    // Keep table pipes aligned across columns (East Asian width aware).
+    "MD060": { "style": "aligned" }
+  }
+}

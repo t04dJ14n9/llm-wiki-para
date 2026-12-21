@@ -1,0 +1,51 @@
+{
+  "schemaVersion": "0.1.0",
+  "name": "kb web page",
+  "behavior": "create",
+  "noteNameFormat": "{{date|date:\"YYYY-MM-DD\"}} {{title|safe_name}}",
+  "path": "inbox",
+  "properties": [
+    {
+      "name": "type",
+      "value": "Article",
+      "type": "text"
+    },
+    {
+      "name": "title",
+      "value": "{{title}}",
+      "type": "text"
+    },
+    {
+      "name": "description",
+      "value": "{{description}}",
+      "type": "text"
+    },
+    {
+      "name": "status",
+      "value": "draft",
+      "type": "text"
+    },
+    {
+      "name": "resource",
+      "value": "{{url}}",
+      "type": "text"
+    },
+    {
+      "name": "authors",
+      "value": "{{author}}",
+      "type": "multitext"
+    },
+    {
+      "name": "published",
+      "value": "{{published}}",
+      "type": "date"
+    },
+    {
+      "name": "x-kb-clipped",
+      "value": "{{date|date:\"YYYY-MM-DD\"}}",
+      "type": "date"
+    }
+  ],
+  "triggers": [],
+  "noteContentFormat": "{{content}}\n\n## Highlights\n\n{{highlights}}"
+}

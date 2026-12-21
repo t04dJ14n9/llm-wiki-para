@@ -1,0 +1,14 @@
+# Working on the llm-wiki-para repo
+
+- The skills in `skills/` are the only copy. Claude Code reads them through the plugin; Codex, Cursor and Gemini CLI get copies through `npx skills`. Don't add a second copy anywhere.
+- `skills/llm-wiki-para/scripts/kb.py` is standard library only and must run on Linux, macOS and Windows (Python 3.9+). Write files with `newline="\n"` and UTF-8.
+- Run `python tests/test_kb.py -v` before every commit. Tests use temporary homes and vaults; never point them at a real `~/vaults`, `~/.claude`, `~/.codex`, `~/.cursor` or `~/.gemini`.
+- `skills/obsidian-markdown/`, `skills/okf-generate/` and `skills/okf-consume/` are vendored; change them only by re-vendoring a newer upstream commit and updating their NOTICE.md.
+- Keep `SKILL.md` files short; detail goes in `references/`, loaded only when needed.
+
+## Installing llm-wiki-para for Codex, Cursor or Gemini CLI (for an agent asked to do it)
+
+1. From a clone of this repo, run `npx skills add <clone path> -g --agent codex cursor gemini-cli --skill '*'`. Show the user the output.
+2. Run `python3 ~/.agents/skills/llm-wiki-para/scripts/kb.py setup --dry-run`, show the diff, and run it with `--yes` only after the user agrees. For Cursor, show `setup --print` and ask the user to paste it into Settings > Rules > User Rules.
+3. Offer, don't install, the session hooks in `docs/codex/hooks.json` and `docs/cursor/hooks.json`; they change the user's agent config.
+4. If the user has no vault yet, follow `skills/llm-wiki-para/references/init.md`.
