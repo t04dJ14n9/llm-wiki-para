@@ -38,9 +38,8 @@ If no session hook already reported a sync this session, run `kb.py sync --vault
 
 ## Find a note
 
-- **Browse by folder** from the root `index.md`. Each listing covers direct children. A folder gets an index and a row in its parent when it contains a Markdown file with a nonempty `type` at any depth. Typed maps and extracts count. Skip untyped files, `index.md`, `log.md`, dot paths, symlinks, `assets/` and `inbox/`.
+- **Browse by folder** from the root `index.md`. Each index body is a flat list of direct children without headings. List folders first, then typed notes by ascending NFC-normalized filename. Use the filename without the final `.md` as the link label, followed by the description. A folder gets an index and a row in its parent when it contains a Markdown file with a nonempty `type` at any depth. Typed maps and extracts count. Skip untyped files, `index.md`, `log.md`, dot paths, symlinks, `assets/` and `inbox/`.
 - **Browse by subject** in `resources/moc.md` or a project’s `moc.md`. Use `##` topics and nested subtopics. Maps and indexes omit the repeated H1 and generator comment. Map links define membership.
-
 - **In VS Code**, keep `AGENTS.md`, `README.md` and `index.md` visible together. Fold notes under their folder’s index. VSCodian’s Projects view offers the shared map, project overviews, maps and logs, with archives collapsed. Follow the maps to individual notes.
 
 Use `kb.py find` for filenames, titles and descriptions across the vault, `rg` for bodies and `kb.py log --since 7.days` for recent changes. Before creating a note, check its map or project for existing coverage. For exact quotes or numbers, read and cite the source note. Use okf-consume for questions about trust, verification or staleness and for other OKF bundles.
@@ -61,7 +60,7 @@ Each note is an OKF 0.3 concept, so the okf-generate skill's Rules apply to ever
 Put **analysis, takeaways and recall questions** in concept notes (`type: Note`). Link the source note and cite claims with a page (`[p. 4](/assets/<slug>.pdf#page=4)`), heading or timestamp. For other claims use a `[^id]` footnote whose `id` is in `sources`.
 
 - **Where:** Reusable concepts and sources go in `resources/notes/`. Project-specific reports, sources, settings, measurements and examples go in `projects/<slug>/notes/`. Keep `overview.md` and logs at the project root (references/projects.md). Link shared knowledge from projects. Keep one idea or source per note.
-- **Maps:** Use one `moc.md` beside each `notes/` folder, including archived projects. Split a topic by subject once it exceeds 20 direct entries. Set `moc_group_limit` in `.wiki/kb.yaml` to change that warning threshold. The generated notes index follows the first occurrence of each note in map order. See [maps](references/conventions.md#maps).
+- **Maps:** Use one `moc.md` beside each `notes/` folder, including archived projects. Split a topic by subject once it exceeds 20 direct entries. Set `moc_group_limit` in `.wiki/kb.yaml` to change that warning threshold. See [maps](references/conventions.md#maps).
 - **Areas and inbox:** `areas/<slug>.md` describes a long-term responsibility, its standards, maps and review cadence. Projects name their area in `x-kb-area`. Leave drops in `inbox/` untouched until filing them. Checks and cleanups skip them.
 - **Project logs are append-only.** Append new tasks, decisions and facts after the last numbered entry, before any footnotes. Use the highest number in that file plus one. Preserve every prior entry. Record corrections, completions and superseding decisions as new entries that cite the original (references/projects.md).
 - **Templates:** use `templates/<type>.md` from this skill, unless the vault has `.wiki/templates/<type>.md`, which wins. Fill every `{{...}}` and drop lines you have nothing for.
