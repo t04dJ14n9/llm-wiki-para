@@ -4,14 +4,15 @@
 
 ```text
 ~/vaults/<name>/
-  index.md            OKF root: okf_version "0.3", title, description, license. Generated list between kb:index markers.
+  index.md            OKF frontmatter and the generated catalog of all typed Markdown files.
   AGENTS.md           vault rules, read by every agent (Claude Code 2.1.277+ reads it when there is no CLAUDE.md)
   inbox/              drops waiting to be ingested (no type needed)
-  assets/        every attachment, flat: pasted images, each source's original named after its note (Git LFS)
+  assets/             every attachment, flat: pasted images, each source's original named after its note (Git LFS)
   daily/              YYYY-MM-DD.md (llm-wiki-para-daily extension)
-  projects/<slug>/    overview.md, tasks.md, decisions.md, facts.md, reports
+  projects/<slug>/    overview.md, tasks.md, decisions.md, facts.md, moc.md
+    notes/            project-specific reports, sources and supporting notes
   areas/<slug>.md     one note per responsibility
-  resources/mocs/     maps of content (type: MOC)
+  resources/moc.md    shared map of content (type: MOC)
   resources/notes/    concepts and full-text source notes (<slug>.md), flat
                       secondary extracts only for additional files (<asset file>.md)
   archives/<slug>/    finished projects and retired areas
@@ -19,7 +20,26 @@
   .obsidian/app.json  link and attachment settings that Obsidian and other editors read
 ```
 
-Every folder except `assets/` and `inbox/` has a generated `index.md`. Maps and indexes list the source note once and omit secondary extracts. Dot folders are outside the OKF bundle.
+## Catalog and folder indexes
+
+Run `kb.py index` from the vault root. It keeps the root `index.md` frontmatter, including `okf_version`, `title`, `description` and `license`, and replaces the entire body. Before the first run on an older vault, move any introduction or setup instructions you want to keep to `README.md`.
+
+Every Markdown file in the bundle with a nonempty string `type` gets one row, including secondary extracts, project notes, daily notes, archived files and typed inbox entries. The scanner skips dot paths, symlinks and files without a type. Directories and filenames are sorted by Unicode name. The heading is the vault-relative directory with a trailing slash. `## ./` groups files directly at the root. The link label drops only the final `.md`. The description comes from the file’s frontmatter.
+
+```markdown
+## projects/study/
+
+- [moc](/projects/study/moc.md) - Study topics and evidence.
+- [overview](/projects/study/overview.md) - Goals and current progress.
+
+## projects/study/notes/
+
+- [trial](/projects/study/notes/trial.md) - Results of the first trial.
+```
+
+Folder indexes use display titles and omit secondary extracts. They group entries by map topic in `notes/` and by type elsewhere. The generator leaves `assets/` and `inbox/` without folder indexes. Indexes start directly with their sections. Keep curated text in `moc.md` or a separate note. The generator recognizes its listings by their headings and local link rows, and leaves handwritten folder indexes containing prose alone.
+
+`kb.py index --check` reports stale indexes without writing them. `kb.py check` also flags them, and `kb.py check --fix` regenerates them. The pre-commit hook builds the catalog from staged files. A generated link does not count as an incoming link for orphan checks.
 
 ## Frontmatter
 
@@ -50,16 +70,45 @@ x-kb-files:
   - { file: /resources/notes/example-2.pdf.md, sha256: <hash of example-2.pdf>, role: extract }
 ```
 
+## Reading the OKF report
+
+`kb.py check --okf` runs the bundled validator unchanged. It reports the following expected findings separately by code.
+
+- W120 on root tooling files such as `README.md` and `AGENTS.md`, and Markdown assets.
+- W108 for footnotes and W115 for links in preserved source text. This exception begins **after** the opening `Original:` line ending in `<!-- markdownlint-disable-file -->` on an Extract or a note with `x-kb-extractor`.
+
+Errors, inbox findings, source metadata and the original link itself stay in the report. Use `kb.py check --okf-raw` to inspect the complete upstream report.
+
 ## Maps
 
-A map (`type: MOC`) is `resources/mocs/<topic>-moc.md`. It links its notes with `- [title](/path) - description` lines; notes don't list their maps. Every note in `resources/notes/` is linked from at least one map. Group a map's core notes under H3 headings, link the maps next to it, and split it when its headings no longer fit on one screen. Link a new map from the root `index.md` text or from a related map.
+Keep one `moc.md` (`type: MOC`) in `resources/` and in each project, active or archived. A map and its `notes/` folder are siblings. Open the map in Outline to browse the collection. Keep the name in frontmatter. Start with `##` for each subject and use deeper headings for subtopics. Link to a subject with a heading anchor such as `/resources/moc.md#rpc`.
+
+```markdown
+## Kubernetes
+
+### Networking
+
+- [Service discovery](/resources/notes/service-discovery.md) - How services get DNS names.
+
+### Control plane
+
+- [Scheduling](/resources/notes/scheduling.md) - How the scheduler chooses a node.
+```
+
+Link each supporting note from its map. Start a list item with the note link and follow it with a short description. Group notes by what they explain, even when their file types differ. A project map may also link the overview, logs and relevant shared knowledge. Notes need no list of maps in their frontmatter.
+
+`kb.py check` warns when a section exceeds **20 direct entries**. Set `moc_group_limit: 30` in `.wiki/kb.yaml` to allow 30. Only a list item starting with a link into the sibling `notes/` counts. Links in descriptions, fenced examples and child sections do not count toward the parent. Each child has its own limit. Split an oversized section into named subtopics and keep each entry with the subject it explains. The checker reports a heading and count and leaves the editorial choice to you.
+
+`kb.py index` builds `notes/index.md` from the map’s subject and entry order. When a note appears more than once, its first subject wins. Unlisted notes are still discoverable under `Unmapped`. A deprecated note follows its named replacement if mapped and otherwise appears under `Deprecated`. Keep every note’s OKF type intact.
+
+When consolidating older maps, preserve descriptions, related links, open questions and source citations. Redirect incoming links to the appropriate heading. Confirm every destination before retiring the old files. `init` adds missing files and leaves existing maps alone.
 
 ## Links
 
 - `[text](/path/from/vault/root.md)`: leading `/`, `.md` extension, spaces as `%20`. GitHub, Obsidian, VS Code and OKF all resolve it the same way.
 - Headings: `/path.md#github-slug` (lowercase, punctuation dropped, spaces to hyphens).
 - PDF locations: `/assets/<slug>.pdf#page=N`, with the quoted passage when you have one (Links between notes and PDFs).
-- Images: `![alt](/assets/<slug>-fig2.png)`. Obsidian (and editors that read its settings) save a pasted image straight to `/assets/` (`attachmentFolderPath: assets`). A source's files are named after its note's slug; a project's files start with the project slug (`/assets/home-lab-network.png`), because `/assets/` is shared by the whole vault. Git LFS stores every file in `/assets/`; clips, transcripts and other full text live in source notes in `resources/notes/`, plain Git. `kb.py check` warns about a file there that nothing links to: link it from its note or delete it.
+- Images: `![alt](/assets/<slug>-fig2.png)`. Obsidian (and editors that read its settings) save a pasted image straight to `/assets/` (`attachmentFolderPath: assets`). A source's files are named after its note's slug; a project's files start with the project slug (`/assets/home-lab-network.png`), because `/assets/` is shared by the whole vault. Git LFS stores every file in `/assets/`; clips, transcripts and other full text live in source notes in the relevant `notes/` folder, plain Git. `kb.py check` warns about a file there that nothing links to: link it from its note or delete it.
 - No wikilinks, not even in frontmatter. Properties hold values and links go in the body: `x-kb-area` is the area's title (`x-kb-area: Health`). Only file references stay paths (`resource`, `superseded_by`, `sources[].resource`, `x-kb-files[].file`).
 - `kb.py check --fix` turns a link without the leading `/` (as Obsidian writes it) into the root-relative form.
 

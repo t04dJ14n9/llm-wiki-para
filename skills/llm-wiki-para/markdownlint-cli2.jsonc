@@ -7,6 +7,10 @@
   "globs": ["**/*.md"],
   // Tool settings, originals, unsorted drops and archived work are not linted.
   "ignores": [".wiki/**", "assets/**", "inbox/**", "archives/**", "**/node_modules/**"],
+  // Folder indexes start with the first section, or a short empty-state message.
+  "overrides": [
+    { "filter": ["**/index.md"], "combine": "merge", "config": { "MD041": { "level": 2, "allow_preamble": true } } }
+  ],
   "config": {
     "default": true,
     // Obsidian shows single line breaks, so prose is not hard-wrapped.

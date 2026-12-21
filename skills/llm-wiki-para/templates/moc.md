@@ -1,14 +1,11 @@
 ---
 type: MOC
-title: "{{topic}}"
+title: "{{collection name}}"
 description: "{{what this map gathers, in one sentence}}"
 status: draft
 generated: {by: "{{agent}}", at: "{{now}}"}
 ---
-# {{topic}}
 
-{{Why this map exists, in one or two sentences.}}
+## {{Subject, such as cloud deployment or RPC}}
 
-## {{Group}}
-
-- [{{note title}}](/resources/notes/{{slug}}.md) - {{its description}}
+- [{{note title}}](/{{collection path}}/notes/{{slug}}.md) - {{its description}}

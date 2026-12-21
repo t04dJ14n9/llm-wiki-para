@@ -9,6 +9,7 @@
   <a href="#install">Install</a> &nbsp; · &nbsp;
   <a href="#first-vault">First vault</a> &nbsp; · &nbsp;
   <a href="#inside-the-vault">Layout</a> &nbsp; · &nbsp;
+  <a href="#find-a-project">Projects</a> &nbsp; · &nbsp;
   <a href="#project-history">Project history</a> &nbsp; · &nbsp;
   <a href="#the-script">Commands</a> &nbsp; · &nbsp;
   <a href="#okf">OKF</a>
@@ -29,7 +30,7 @@ Drop a paper into `inbox/`. Ask your agent to file it, cite the exact passage, a
 | `resources/notes/recall.md` | The complete source text and a link to the original paper |
 | `resources/notes/review.md` | Your explanation and a citation such as `[p. 7](/assets/recall.pdf#page=7)` |
 | `projects/study/decisions.md` | A dated decision that links back to the evidence |
-| `index.md` | A generated directory of notes and projects |
+| `index.md` | A searchable catalog of every typed Markdown file |
 
 Open the vault with Obsidian, VS Code or any Markdown editor. For side-by-side notes and papers, **VSCodian** adds Live Preview, PDF highlights and links back to the quoted passage in VS Code and Cursor.
 
@@ -41,19 +42,41 @@ Organize actions with **PARA**. Group reusable knowledge with **maps of content*
 vault/
 ├── index.md             Start here
 ├── inbox/               Material waiting to be filed
-├── projects/            Goals, decisions, tasks and facts
+├── projects/<project>/
+│   ├── overview.md      Goals and progress
+│   ├── tasks.md         Milestones
+│   ├── decisions.md     Choices and reasons
+│   ├── facts.md         Findings and evidence
+│   ├── moc.md           Project map
+│   └── notes/           Project reports and evidence
 ├── areas/               Ongoing responsibilities
 ├── resources/
-│   ├── mocs/            Maps linking related ideas
+│   ├── moc.md           Map of reusable knowledge
 │   └── notes/           Source texts and your own notes
 ├── archives/            Finished projects and areas
 ├── assets/              Original documents and images in Git LFS
 └── daily/               Optional plans and review prompts
 ```
 
-**Keep the vault navigable.** Each folder index uses the notes’ one-line descriptions. A pre-commit hook rebuilds indexes and checks staged edits. You can also run `kb.py check` at any time.
+**Find a file.** The root `index.md` lists every Markdown file with a nonempty `type`, including secondary extracts, daily notes, archives and typed inbox entries. Each directory has its own section. Search by filename or description. `kb.py index` keeps the OKF frontmatter and replaces the entire body. Keep any introduction in `README.md`. Use `kb.py index --check` to see what needs rebuilding.
+
+**Browse by subject.** Open `moc.md` in the editor’s Outline. Each heading is a topic, with smaller topics nested beneath it. A Kubernetes map might branch into networking and the control plane. The same layout works for shared resources and for each active or archived project.
+
+In VS Code Explorer, `AGENTS.md` and `README.md` stay visible at the root while notes fold under their folder’s `index.md`.
+
+The generated `notes/index.md` follows the map’s order and lists each note once. `kb.py check` warns when a section has more than 20 direct entries. Set `moc_group_limit` in `.wiki/kb.yaml` to change that threshold. The pre-commit hook rebuilds indexes and checks staged edits.
 
 **Keep the history readable.** Project logs grow in order. Git records revisions, and session sync only fast-forwards clean vaults. The optional [daily](skills/llm-wiki-para-daily/SKILL.md) and [review](skills/llm-wiki-para-review/SKILL.md) skills bring earlier material back for recall.
+
+## Find a project
+
+![The Study plan map in VSCodian, with Projects and Outline open beside it](docs/projects.png)
+
+In the VSCodian preview build, run **View: Show VSCodian** and expand **Projects**. Start with **Resources** for the shared map, or expand a project to open its overview, map or logs. Archived projects stay folded under **Archives**. The tree shows only the files you have.
+
+For example, to find the evidence behind a study plan, open **Study plan → Map**. Choose **Review intervals** in **Outline**, then follow the link to the experiment. To see why you picked that interval, open **Study plan → Decisions**. The individual notes stay off the sidebar.
+
+You can follow the same route in any Markdown editor. Start at `projects/<name>/moc.md` for the project or `resources/moc.md` for reusable research. Each map links to its own `notes/` folder.
 
 ## Install
 
@@ -137,7 +160,7 @@ Run commands from the vault root. Here `kb.py` stands for `python3 /path/to/llm-
 
 ```text
 kb.py find --vaults | <words> | --key <url|id|sha256> | --file <path> | --repo
-kb.py check [--staged] [--fix] [--archive] [--okf]
+kb.py check [--staged] [--fix] [--archive] [--okf | --okf-raw]
 kb.py index [--check]
 kb.py mv <from> <to>
 kb.py sync [--vault v] [--hook] [--format cursor]
@@ -154,13 +177,17 @@ kb.py setup [--remove] [--yes] [--dry-run] [--print]
 
 Keep the original in `/assets/<slug>.<ext>` under Git LFS. Run `kb.py extract /assets/<slug>.pdf --title "<title>"` to create `resources/notes/<slug>.md`. The note holds the full text after an `Original:` link. Complete the frontmatter with the canonical URL, authors, publication date, page count when known and a one-sentence summary in `description`. Web clips and video transcripts become the source notes directly. Their originals can stay online.
 
+For evidence that belongs to just one project, add `--project projects/study` to the extraction command. The source note goes in `projects/study/notes/`. Add it to `projects/study/moc.md` under the relevant topic. Keep the original in `assets/`.
+
 Search the source note for exact quotes. Keep its text unchanged. Put analysis, takeaways and recall questions in concept notes (`type: Note`) that link the source and cite pages such as `[p. 4](/assets/<slug>.pdf#page=4)`.
 
-For another file of the same source, use `kb.py extract /assets/<slug>-2.pdf --secondary` and add the printed entry to the source note's `x-kb-files`. Maps and indexes list the source once.
+For another file of the same source, use `kb.py extract /assets/<slug>-2.pdf --secondary` and add the printed entry to the source note's `x-kb-files`. Maps and folder indexes list the source once. Each typed extract has its own entry in the root catalog.
 
 ## OKF
 
 llm-wiki-para notes are OKF 0.3 concepts, and llm-wiki-para ships the official okf-generate and okf-consume skills unchanged, pinned to one upstream commit. The llm-wiki-para skill sends every write through okf-generate's rules (sources and footnotes for claims, honest `generated`, no invented `verified`) and overrides six of its steps: llm-wiki-para's folders, links from the vault root, indexes from `kb.py index`, no `log.md`, an explicit `status` on every note, and moves with `kb.py mv` instead of deprecated stubs. `kb.py check --okf` runs okf-generate's validator on a vault; it needs PyYAML or uv. If you also install the upstream OKF plugin, you will have two copies of these skills, so install only one.
+
+The normal OKF report separates expected findings in preserved captures and non-concept files. Inbox findings stay visible. Use `kb.py check --okf-raw` for all upstream findings. [How to read the report](skills/llm-wiki-para/references/conventions.md#reading-the-okf-report).
 
 <details>
 <summary>Repository guide and bundled skills</summary>

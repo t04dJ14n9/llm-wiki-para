@@ -12,10 +12,10 @@ kb.py find --vaults                 list vaults and their descriptions
 kb.py find <words> [--vault v]      search titles, descriptions, keys (--body for bodies)
 kb.py find --key <url|arXiv|DOI|ISBN|sha256>   or  --file <path>   duplicate check
 kb.py find --repo                   the Repository card for the repo in the current folder
-kb.py check [--staged] [--fix] [--archive] [--okf]   --okf adds the OKF validator
+kb.py check [--staged] [--fix] [--archive] [--okf | --okf-raw]   check the vault and optionally run OKF
 kb.py check --delete-unreferenced   list assets nothing links to and offer to delete them (asks)
-kb.py extract /assets/<file>        full text in resources/notes/<stem>.md (--secondary for another file)
-kb.py index                         regenerate every folder's index.md
+kb.py extract /assets/<file> [--project projects/<slug>]   source note (--secondary for another file)
+kb.py index [--check]               regenerate the full root catalog and folder indexes, or list stale files
 kb.py mv <from> <to>                move or rename, with every link (and /assets/<slug>.* and its extracts when a source note is renamed)
 kb.py sync [--vault v]              fetch and fast-forward only; never merges or pushes
 kb.py log [path] [--since 7.days]   history from Git, in OKF log.md shape
@@ -38,7 +38,7 @@ If no session hook already reported a sync this session, run `kb.py sync --vault
 
 ## Search (progressive disclosure)
 
-Read the root `index.md`, then only the folder indexes and maps (`resources/mocs/`) on the path to the answer, then the notes. Use `kb.py find` for titles and descriptions and `rg` for bodies; `kb.py log --since 7.days` shows what changed lately. Before creating a note, check the map or project it belongs to for one that already covers it. When the user asks how far a note can be trusted (verified, stale, draft), or points at an OKF bundle that is not an llm-wiki-para vault, use the okf-consume skill. For exact quotes or numbers, search the source note itself (`rg` in `resources/notes/<slug>.md`) and cite the original.
+Use the root `index.md` as a catalog of every typed Markdown file. Search it by directory or filename, then read only the folder indexes and maps (`resources/moc.md` or `<project>/moc.md`) on the path to the answer, then the notes. Use `kb.py find` for titles and descriptions and `rg` for bodies; `kb.py log --since 7.days` shows what changed lately. Before creating a note, check the map or project it belongs to for one that already covers it. When the user asks how far a note can be trusted (verified, stale, draft), or points at an OKF bundle that is not an llm-wiki-para vault, use the okf-consume skill. For exact quotes or numbers, search the source note itself (`rg` in the relevant `notes/<slug>.md`) and cite the original.
 
 ## Write
 
@@ -48,21 +48,23 @@ Each note is an OKF 0.3 concept, so the okf-generate skill's Rules apply to ever
 
 1. Folders and file names follow this page, not okf-generate's `tables/` or `metrics/`.
 2. Links start at the vault root (`/resources/...`), not relative to the file.
-3. `index.md` files come from `kb.py index`, never by hand.
+3. `kb.py index` preserves the OKF root frontmatter and replaces the entire body. Use `##` for directory and map headings. Keep introductions in `README.md`.
 4. There is no `log.md`, because Git is the log (`kb.py log`).
 5. Every note states `status`, `stable` included.
 6. A move or rename uses `kb.py mv`, which rewrites every link, so no deprecated stub stays at the old path.
 
 Put **analysis, takeaways and recall questions** in concept notes (`type: Note`). Link the source note and cite claims with a page (`[p. 4](/assets/<slug>.pdf#page=4)`), heading or timestamp. For other claims use a `[^id]` footnote whose `id` is in `sources`.
 
-- **Where:** concepts and every source note flat in `resources/notes/<slug>.md`; maps in `resources/mocs/`; projects in `projects/<slug>/` (references/projects.md); areas in `areas/<slug>.md`, each a long-term responsibility (scope, standards, the maps it relies on, review cadence) that lists no projects: a project names its area in `x-kb-area`; drops, and notes made in Obsidian, wait in `inbox/` until you ingest them: leave them as dropped (markdownlint, `kb.py check` and cleanups skip `inbox/`) and edit one only to file it out. Keep one idea or source per note. `resources/` holds only knowledge that is reusable across projects; a project's environment, settings, decisions, progress, measurements and worked examples stay in `projects/<slug>/`, and a project page links the general note rather than copying project detail into it.
+- **Where:** Reusable concepts and sources go in `resources/notes/`. Project-specific reports, sources, settings, measurements and examples go in `projects/<slug>/notes/`. Keep `overview.md` and logs at the project root (references/projects.md). Link shared knowledge from projects. Keep one idea or source per note.
+- **Maps:** Use one `moc.md` beside each `notes/` folder, including archived projects. Name each `##` topic by subject, such as RPC. Use `###` for subtopics. When `kb.py check` warns about more than 20 direct entries in a section (configurable in `.wiki/kb.yaml`), split it by subject. The generated notes index follows these headings (references/conventions.md).
+- **Areas and inbox:** `areas/<slug>.md` describes a long-term responsibility, its standards, maps and review cadence. Projects name their area in `x-kb-area`. Leave drops in `inbox/` untouched until filing them. Checks and cleanups skip them.
 - **Project logs are append-only.** Append new tasks, decisions and facts after the last numbered entry, before any footnotes. Use the highest number in that file plus one. Preserve every prior entry. Record corrections, completions and superseding decisions as new entries that cite the original (references/projects.md).
 - **Templates:** use `templates/<type>.md` from this skill, unless the vault has `.wiki/templates/<type>.md`, which wins. Fill every `{{...}}` and drop lines you have nothing for.
 - **Frontmatter:** `type`, `title`, `description` (one sentence), `status` (draft, stable or deprecated), `sources` for claims in authored notes, and `generated: {by: <agent>/<model>, at: <RFC 3339 time with offset, e.g. 2026-12-17T08:30:00+08:00>}` on notes you wrote; a link or formatting repair keeps the existing `generated`. Put `title` and `description` in double quotes. Add `verified: [{by: <human from .wiki/kb.yaml>, at: <now>}]` only when the user tells you they checked the note. `../okf-generate/references/frontmatter.md` lists every OKF field.
 - **Links:** Markdown links from the vault root, with `.md`: `[FlashAttention-3](/resources/notes/flashattention-3.md)`, `[p. 4](/assets/flashattention-3.pdf#page=4)`. Spaces as `%20`. No wikilinks. Heading anchors use the GitHub slug. A link to a PDF names a quoted passage on a page, or just the page, and the notes that link a PDF are its backlinks: references/conventions.md, Links between notes and PDFs.
 - **File names:** use lowercase ASCII with hyphens by default. With `filenames: unicode` in `.wiki/kb.yaml`, preserve original note and folder names, including mixed case and spaces. With `titles: filename`, set every note’s `title` to its exact filename without the final `.md`, including project logs and sources. Otherwise use a readable title.
 - **Link new concepts and sources** from a map with a `- [title](/path) - description` line (references/conventions.md, Maps). Add Related sections only to authored notes.
-- Keep the **original** in `/assets/<slug>.<ext>` (web pages and videos can stay online). The source note `resources/notes/<slug>.md` holds the full text after an `Original:` line, which ends with `<!-- markdownlint-disable-file -->`, and a blank line. Set `x-kb-extractor` and summarize in `description` alone. Never edit captured text. For additional files use `--secondary` and list the Extract notes in `x-kb-files` (references/conventions.md).
+- Keep the **original** in `/assets/<slug>.<ext>` (web pages and videos can stay online). The source note holds the full text after an `Original:` line, which ends with `<!-- markdownlint-disable-file -->`, and a blank line. Set `x-kb-extractor` and summarize in `description` alone. Never edit captured text. For additional files use `--secondary` and list the Extract notes in `x-kb-files` (references/conventions.md).
   - any source (paper, book, deck, document, web page, video, image, inbox note): references/ingest.md
   - reading a PDF with the user: references/reading.md
 - **Code:** the vault never holds code. Repos stay in ghq; the vault keeps a Repository card and the durable why. references/code-repos.md has the test for what belongs where.
@@ -71,8 +73,10 @@ Put **analysis, takeaways and recall questions** in concept notes (`type: Note`)
 
 ## Save
 
-1. `kb.py check --staged` after `git add`, or `kb.py check` before. Fix every error; `--fix` applies configured filename titles, makes links root-relative and regenerates indexes. An "unreferenced asset" warning means a file in `/assets/` that nothing links to: link it from its note, or ask the user whether to delete it, and on their yes run `kb.py check --delete-unreferenced --yes` (it `git rm`s them). Never delete without that yes. A "broken link" error is a link to a file that doesn't exist. After an ingest, or any change to frontmatter, run `kb.py check --okf` too: it runs okf-generate's validator (it needs PyYAML or uv; it says so and skips if neither is there). Where Node is installed, run `npx --yes markdownlint-cli2` from the vault root and fix what it reports in the notes you wrote; the vault's `.markdownlint-cli2.jsonc` sets the rules.
-2. Run `kb.py index`, then `git add` the files you touched and the indexes it wrote, by name: another session may have left uncommitted changes in the vault, so never `git add -A` or `git add .`. The pre-commit hook does the same as a backstop, but a fresh clone has no hook until `kb.py init` runs there.
+1. Run `kb.py index`, then `kb.py check`. Fix every error. `kb.py check --fix` applies filename titles when configured, makes links root-relative and regenerates indexes. Repair broken links and link any unreferenced asset from its note. Delete assets only with the user’s approval, using `kb.py check --delete-unreferenced --yes`.
+   - After ingest or frontmatter changes, run `kb.py check --okf` with PyYAML or uv. It reports findings in preserved captures and tooling files separately. Use `kb.py check --okf-raw` for every upstream finding. See references/conventions.md for the scope.
+   - Where Node is installed, run `npx --yes markdownlint-cli2` from the vault root. Fix findings in the notes you wrote. Regenerate indexes if the fixes affect their contents.
+2. Stage only the files you touched and the indexes they affected. Name each file in `git add` to avoid staging another session’s changes. Run `kb.py check --staged`. The pre-commit hook rebuilds indexes from staged notes and checks them again. A fresh clone gets the hook when you run `kb.py init`.
 3. `git commit -m "<verb>(<scope>): <what changed>"`, verbs `ingest`, `note`, `decide`, `fact`, `task`, `link`, `archive`, `fix`; scope is the project, area or source slug. Add `Refs: decision-26, fact-207` lines when they apply.
 4. Never push unless the user asks.
 
