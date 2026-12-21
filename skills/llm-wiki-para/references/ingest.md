@@ -1,6 +1,8 @@
 # Ingest a source
 
-One flow for every format. A source becomes its original in `/assets/` (web pages and videos can stay online) and one source note, `resources/notes/<slug>.md`, that holds the full text unedited after an `Original:` line. What you take from it goes in concept notes.
+The examples below use shared resources. For project-specific evidence, use `projects/<slug>/notes/` or `archives/<slug>/notes/` throughout. Pass `--project projects/<slug>` or `--project archives/<slug>` to each `extract` call, including secondary files.
+
+Keep the original in `/assets/` (web pages and videos can stay online) and put the full text, unedited, after the `Original:` line in `resources/notes/<slug>.md`. What you take from it goes in concept notes.
 
 | Source | Note type | Original | Full text from |
 | --- | --- | --- | --- |
@@ -22,7 +24,7 @@ One flow for every format. A source becomes its original in `/assets/` (web page
 4. **Place the original.** Move it from `inbox/` to `/assets/<slug>.<ext>` (moved, never copied): `git mv` if it was committed, plain `mv` if not. Nothing links to an inbox drop yet, so this is the one move that doesn't need `kb.py mv`. A fetched file is written straight there. Git LFS takes every file in `/assets/`; `kb.py hash <file>` prints its SHA-256.
 5. **Write the source note.** `kb.py extract /assets/<slug>.<ext> --title "<title>"` writes `resources/notes/<slug>.md` with the hash, the extractor, an `Original:` line ending in `<!-- markdownlint-disable-file -->`, a blank line and the extractor's output. Its type comes from the extension (`--type` overrides). Never edit that text. For a second file of the same source (a supplement, a recording's transcript), run `kb.py extract /assets/<slug>-2.pdf --secondary` and add the printed entry under `x-kb-files` (conventions.md). Web pages and videos are written by hand, below.
 6. **Complete the frontmatter** from `templates/<type>.md`: `resource` (the canonical URL), `authors`, `published`, and the type's keys when known (`x-kb-pages`, `x-kb-isbn`, edition, `x-kb-page-offset`, speakers, channel). Summarize the source in one sentence in `description`. Keep the generated hash, extractor and generation record.
-7. **Link it** into one map in `resources/mocs/`, and into a project when it was ingested for one.
+7. **Link it** from a subject in the sibling `moc.md`. A project may link a reusable source directly in `resources/notes/`.
 8. **Commit** `ingest(<slug>): <title>`.
 
 Afterwards, search the source note with `rg` for exact quotes and numbers. Put analysis, takeaways and recall questions in concept notes (`type: Note`) that link the source note and cite each claim: a passage link `[p. 4](/assets/<slug>.pdf#page=4:~:text=start,end)` or a page link for a PDF, a heading link `[section](/resources/notes/<slug>.md#<heading-slug>)` for a web page, EPUB or deck, a timestamp for a video.
@@ -56,6 +58,6 @@ Afterwards, search the source note with `rg` for exact quotes and numbers. Put a
 
 **Image.** An image is not a source note. Obsidian saves a pasted image straight to `/assets/`. For one dropped in `inbox/`, move it to `/assets/`, named after the note that uses it (a source's files after its slug, a project's after the project slug, as in `/assets/home-lab-network.png`), and embed it from that note: `![alt](/assets/<name>.png)`. `kb.py check` warns about a file in `/assets/` that nothing links to.
 
-**Note written in Obsidian.** New notes land in `inbox/`. File each one: pick its type and template, give it a slug, move it with `kb.py mv` to where its type lives (a concept to `resources/notes/`, a project file to `projects/<slug>/`, an area to `areas/`), fill in the frontmatter and link it from a map or project. A drop that is really a source (a clip, a pasted transcript) goes through the steps above instead.
+**Note written in Obsidian.** New notes land in `inbox/`. File each one: pick its type and template, give it a slug, move it with `kb.py mv` to where its type lives (a concept to `resources/notes/`, a project note to `projects/<slug>/notes/`, an area to `areas/`), fill in the frontmatter and link it from a map or project. A drop that is really a source (a clip, a pasted transcript) goes through the steps above instead.
 
 **Code repository.** The code stays in ghq; the vault gets a Repository card. See code-repos.md.

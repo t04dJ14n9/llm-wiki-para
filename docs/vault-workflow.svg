@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="388" viewBox="0 0 1200 388" role="img" aria-labelledby="label">
+ <title id="label">How a paper in the inbox becomes a linked reading note and a project decision</title>
+ <defs>
+  <linearGradient id="bg" x2="1" y2=".7"><stop stop-color="#10221f"/><stop offset="1" stop-color="#123935"/></linearGradient>
+  <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#95cab8" opacity=".19"/></pattern>
+  <marker id="arrow" orient="auto" markerWidth="7" markerHeight="7" refX="5" refY="3"><path fill="none" stroke="#90e5c0" stroke-width="1.4" d="M0 0L5 3L0 6"/></marker>
+ </defs>
+ <rect width="1200" height="388" rx="22" fill="url(#bg)"/>
+ <rect width="1200" height="388" rx="22" fill="url(#grid)"/>
+ <g font-family="DejaVu Sans, sans-serif">
+  <g fill="#b0efd2" font-size="16" font-weight="bold" letter-spacing="3">
+   <text x="70" y="56">01    CAPTURE</text><text x="470" y="56">02    CONNECT</text><text x="870" y="56">03    APPLY</text>
+  </g>
+  <g fill="none" stroke="#90e5c0" stroke-width="2" marker-end="url(#arrow)">
+   <path d="M326 194 C390 194 379 157 452 157"/><path d="M731 157 C821 157 783 210 858 210"/>
+  </g>
+  <g transform="rotate(-5 201 189)">
+   <rect x="80" y="100" width="238" height="184" rx="11" fill="#8aa799"/>
+   <rect x="70" y="90" width="238" height="184" rx="11" fill="#fff9e9"/>
+   <rect x="90" y="111" width="52" height="25" rx="5" fill="#c35b39"/>
+   <text x="100" y="129" font-weight="bold" fill="white" font-size="16">PDF</text>
+   <text x="91" y="171" fill="#182e2a" font-size="22" font-weight="bold">Spaced recall</text>
+   <path stroke="#b9c6bd" stroke-width="5" d="M91 196H283 M91 211H261 M91 226H285 M91 241H215"/>
+   <path stroke="#ffba51" opacity=".64" stroke-width="12" d="M115 211H253"/>
+  </g>
+  <g>
+   <rect x="470" y="90" width="260" height="196" rx="12" fill="#e5f5e8"/>
+   <text x="491" y="121" font-family="DejaVu Sans Mono, monospace" fill="#30755b" font-size="16">review.md</text>
+   <text x="491" y="161" fill="#12352b" font-weight="bold" font-size="22">When to review</text>
+   <text x="491" y="198" fill="#254f45" font-size="18">Space practice over</text><text x="491" y="223" fill="#254f45" font-size="18">several sessions.</text>
+   <rect x="490" y="240" rx="5" width="130" height="29" fill="#b8e1cd"/>
+   <text x="501" y="260" fill="#134632" font-size="16">↗   PDF · p. 7</text>
+  </g>
+  <g transform="rotate(4 1000 190)">
+   <rect x="870" y="103" rx="12" width="264" height="171" fill="#fce0a3"/>
+   <text x="891" y="139" fill="#724312" font-family="DejaVu Sans Mono, monospace" font-size="16">decisions.md</text>
+   <text x="891" y="182" fill="#342e1e" font-size="22" font-weight="bold">Study plan</text>
+   <text x="891" y="217" fill="#574126" font-size="18">Add a review after</text><text x="891" y="243" fill="#574126" font-size="18">each lesson.</text>
+  </g>
+  <g fill="#d0ede0" font-family="DejaVu Sans Mono, monospace" font-size="18" text-anchor="middle">
+   <text x="195" y="343">inbox/</text><text x="600" y="343">resources/notes/</text><text x="1000" y="343">projects/study/</text>
+  </g>
+ </g>
+</svg>

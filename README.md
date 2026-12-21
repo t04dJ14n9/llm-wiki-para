@@ -1,20 +1,197 @@
-# llm-wiki-para
+<h1 align="center">llm-wiki-para</h1>
 
-llm-wiki-para is a lightweight knowledge base construction skill for coding agents. It builds and keeps a personal knowledge vault, in `~/vaults/<name>/`, out of plain Markdown and Git, so the agent you already work with can capture papers, books, web pages and videos, connect them, and find them again.
+<p align="center">
+  <strong>Build a knowledge base with the coding agent you already use.</strong><br>
+  Keep the sources, connect the notes, and track each change in Git.
+</p>
 
-- **PARA plus maps of content:** projects, areas, resources and archives, with every concept and source as one flat note in `resources/notes/` reached through maps.
-- **Git is the history:** each change is ordinary file edits and one commit. `kb.py log` shows a project's or note's history, and vaults sync on session start by fast-forward only.
-- **Full-text source notes:** `kb.py extract` turns a PDF, EPUB, Word document or slide deck into one note that holds the unedited full text, with the original kept in `/assets/` under Git LFS. One ingestion guide covers every format.
-- **Links into PDFs:** notes cite a passage as `/assets/<slug>.pdf#page=7:~:text=start,end`, and the notes that link a PDF are its backlinks.
-- **Generated indexes:** every folder gets an `index.md` built from the notes' one-line descriptions, rebuilt by a pre-commit hook and checked by `kb.py check`.
-- **Plain, portable Markdown:** root-relative links that GitHub, Obsidian, VS Code and OKF all follow, diagrams as inline Mermaid, a markdownlint config, and OKF 0.3 compatibility for any OKF reader.
-- **Compatible with Obsidian:** open the vault folder as an Obsidian vault. Notes use Markdown links Obsidian follows, and the bundled obsidian-markdown skill teaches the agent Obsidian's callouts, embeds and properties.
-- **Ready to open:** `kb.py init` sets up Git LFS, the pre-commit hook, Obsidian's link, attachment and new-note settings, VS Code's search exclusions and file nesting, and Lumière's folder links (a link to a folder opens its `index.md`).
-- **One skill, four agents:** llm-wiki-para is a thin skill plus one standard-library script. It runs in **Claude Code** (as a plugin), **Codex**, **Cursor** and **Gemini CLI** (installed with `npx skills`).
+<p align="center">
+  <a href="#install">Install</a> &nbsp; · &nbsp;
+  <a href="#first-vault">First vault</a> &nbsp; · &nbsp;
+  <a href="#inside-the-vault">Layout</a> &nbsp; · &nbsp;
+  <a href="#find-a-project">Projects</a> &nbsp; · &nbsp;
+  <a href="#project-history">Project history</a> &nbsp; · &nbsp;
+  <a href="#the-script">Commands</a> &nbsp; · &nbsp;
+  <a href="#okf">OKF</a>
+</p>
 
-llm-wiki-para is best used together with [Lumière](https://github.com/t04dJ14n9/Lumiere), a VS Code extension (`t04dJ14n9.lumiere`) for reading and editing Markdown and PDFs side by side: it follows llm-wiki-para's root-relative links, opens passage links at the quoted words, and shows each PDF's backlinks while you read. llm-wiki-para doesn't need it: any editor that opens Markdown, including Obsidian and plain VS Code, works with the same vault.
+![A paper from the inbox becomes a linked note on spaced practice and a decision in a study project](docs/vault-workflow.svg)
 
-## What's in the repo
+**Claude Code · Codex · Cursor · Gemini CLI** &nbsp; / &nbsp; **Markdown · Git · OKF 0.3**
+
+Drop a paper into `inbox/`. Ask your agent to file it, cite the exact passage, and link it to a project. The PDF stays in `assets/`, its full text stays in a source note, and your interpretation goes in a separate note. You can follow a claim back to a page or use Git to see how your thinking changed.
+
+## Try a reading workflow
+
+> I put a paper about spaced recall in my inbox. Keep the original, find the passage on review intervals, and link it to my study plan. Show me the changes before committing.
+
+| What you can open | What you find |
+| --- | --- |
+| `resources/notes/recall.md` | The complete source text and a link to the original paper |
+| `resources/notes/review.md` | Your explanation and a citation such as `[p. 7](/assets/recall.pdf#page=7)` |
+| `projects/study/decisions.md` | A dated decision that links back to the evidence |
+| `index.md` | The top-level folders and notes, each with a short description |
+
+Open the vault with Obsidian, VS Code or any Markdown editor. For side-by-side notes and papers, **VSCodian** adds Live Preview, PDF highlights and links back to the quoted passage in VS Code and Cursor.
+
+## Inside the vault
+
+Organize actions with **PARA**. Group reusable knowledge with **maps of content**, so a note can belong to several subjects without being duplicated.
+
+```text
+vault/
+├── index.md             Start here
+├── inbox/               Material waiting to be filed
+├── projects/<project>/
+│   ├── overview.md      Goals and progress
+│   ├── tasks.md         Milestones
+│   ├── decisions.md     Choices and reasons
+│   ├── facts.md         Findings and evidence
+│   ├── moc.md           Project map
+│   └── notes/           Project reports and evidence
+├── areas/               Ongoing responsibilities
+├── resources/
+│   ├── moc.md           Map of reusable knowledge
+│   └── notes/           Source texts and your own notes
+├── archives/            Finished projects and areas
+├── assets/              Original documents and images in Git LFS
+└── daily/               Optional plans and review prompts
+```
+
+**Find a file.** Start at `index.md`. Each index lists its immediate children. A folder appears once it contains a Markdown file with a nonempty `type` anywhere in its tree. Maps and extracts count. Use `kb.py find <words>` to search across the vault or `rg` to search the text.
+
+**Describe a folder.** After adding the first typed note, run `kb.py index`. Replace each new folder’s placeholder in its parent’s index, for example `- [study/](/projects/study/index.md) - A plan to study recall intervals.` Later edits to a note’s description update only the index beside it. Moving the last typed note out of a branch removes its generated indexes and folder rows. Preview changes with `kb.py index --check`.
+
+**Browse by subject.** Open `moc.md` in Outline to see topics and nested subtopics. A Kubernetes map might branch into networking and the control plane. The adjacent `notes/index.md` follows the map’s order and lists each note once. `kb.py check` warns when a map section exceeds 20 direct entries. Set `moc_group_limit` in `.wiki/kb.yaml` to change that threshold.
+
+In VS Code Explorer, `AGENTS.md`, `README.md` and `index.md` stay visible together at the root. Only the root index has OKF frontmatter. The pre-commit hook builds indexes from staged edits. See [folder indexes and migration](skills/llm-wiki-para/references/conventions.md#folder-indexes) for the format and upgrade steps.
+
+**Keep the history readable.** Project logs grow in order. Git records revisions, and session sync only fast-forwards clean vaults. The optional [daily](skills/llm-wiki-para-daily/SKILL.md) and [review](skills/llm-wiki-para-review/SKILL.md) skills bring earlier material back for recall.
+
+## Find a project
+
+![The Study plan map in VSCodian, with Projects and Outline open beside it](docs/projects.png)
+
+In the VSCodian preview build, run **View: Show VSCodian** and expand **Projects**. Start with **Resources** for the shared map, or expand a project to open its overview, map or logs. Archived projects stay folded under **Archives**. The tree shows only the files you have.
+
+For example, to find the evidence behind a study plan, open **Study plan → Map**. Choose **Review intervals** in **Outline**, then follow the link to the experiment. To see why you picked that interval, open **Study plan → Decisions**. The individual notes stay off the sidebar.
+
+You can follow the same route in any Markdown editor. Start at `projects/<name>/moc.md` for the project or `resources/moc.md` for reusable research. Each map links to its own `notes/` folder.
+
+## Install
+
+Start with Python 3.9+, Git and Git LFS. Install from a local clone so you can inspect the skill before running it.
+
+```sh
+git clone https://github.com/t04dJ14n9/llm-wiki-para.git
+cd llm-wiki-para
+```
+
+For PDF extraction, install `uv` so the ingest tools can run with `uvx`.
+
+### Claude Code
+
+```text
+/plugin marketplace add .
+/plugin install llm-wiki-para@llm-wiki-para
+```
+
+You get the skills, `/llm-wiki-para:init`, and the SessionStart hook that syncs every vault and tells the agent where they are.
+
+### Codex, Cursor and Gemini CLI
+
+```sh
+npx skills add . -g --agent codex cursor gemini-cli --skill '*'
+```
+
+This copies the six skills to `~/.agents/skills/`, which Codex, Cursor and Gemini CLI all read. Run it again after `git pull` to update. Then add the user-level block, which tells the agent the vaults exist and when to use them:
+
+```sh
+python3 ~/.agents/skills/llm-wiki-para/scripts/kb.py setup          # shows the diff, asks; writes ~/.claude/CLAUDE.md, ~/.codex/AGENTS.md, ~/.gemini/GEMINI.md
+python3 ~/.agents/skills/llm-wiki-para/scripts/kb.py setup --print  # for Cursor: paste into Settings > Rules > User Rules
+```
+
+Optional start-of-session sync:
+
+- **Codex:** merge `docs/codex/hooks.json` into `~/.codex/hooks.json`, then trust it once with `/hooks`.
+- **Cursor:** merge `docs/cursor/hooks.json` into `~/.cursor/hooks.json`. Cursor's sessionStart context doesn't always reach the model, so the user-level block also tells the agent to run `kb.py sync` before its first write.
+- **Gemini CLI:** no hook yet; the user-level block in `~/.gemini/GEMINI.md` tells the agent to run `kb.py sync` before its first write.
+
+<details>
+<summary>Compare agent support and startup hooks</summary>
+
+
+| | Claude Code | Codex | Cursor | Gemini CLI |
+| --- | --- | --- | --- | --- |
+| Skills | plugin, auto-loaded | `~/.agents/skills/` via npx skills | `~/.agents/skills/` via npx skills | `~/.agents/skills/` via npx skills |
+| `/llm-wiki-para:init` | slash command | ask "set up an llm-wiki-para vault"; the skill's references/init.md has the steps | same as Codex | same as Codex |
+| Sync on start | plugin hook | optional `hooks.json`, trusted once | optional `hooks.json`; the user-level line is the backstop | the user-level line |
+| User-level line | `kb.py setup` writes `~/.claude/CLAUDE.md` | `~/.codex/AGENTS.md` | paste `setup --print` into User Rules | `~/.gemini/GEMINI.md` |
+| PDF viewer tools (optional) | when a viewer's MCP server is configured | same | same | same |
+
+</details>
+
+## First vault
+
+```sh
+python3 skills/llm-wiki-para/scripts/kb.py init reading --description "Reading notes, papers and study plans."
+```
+
+In Claude Code, run `/llm-wiki-para:init reading` instead. The vault lives in `~/vaults/reading/`. A fresh vault starts with `resources/moc.md` and just two indexes, `index.md` and `resources/index.md`. Other folders get indexes with their first typed note. By default, `init` sets up Git LFS, installs a pre-commit hook and creates one commit. On an existing folder, `init` adds only what is missing. See [vault setup](skills/llm-wiki-para/references/init.md) for editor settings, Git LFS, hooks and other defaults.
+
+## Note names
+
+Two independent options in `.wiki/kb.yaml` let a vault preserve native filenames and use them as titles.
+
+```yaml
+filenames: unicode
+titles: filename
+```
+
+For example, `Python 入门.md` gets `title: "Python 入门"`. Run `kb.py check` to see mismatches and `kb.py check --fix` to update titles and indexes. The [naming rules](skills/llm-wiki-para/references/init.md#file-names) also cover renaming and extraction. Existing vaults default to ASCII slugs and independent display titles.
+
+## Project history
+
+Task, decision and fact logs are append-only. Add each new entry last and cite the earlier entry for a correction or completion. `kb.py check` checks their order and compares existing entries with Git history. The pre-commit hook checks the staged version. See [project logs](skills/llm-wiki-para/references/projects.md#append-only-logs).
+
+## The script
+
+Run commands from the vault root. Here `kb.py` stands for `python3 /path/to/llm-wiki-para/skills/llm-wiki-para/scripts/kb.py`.
+
+```text
+kb.py find --vaults | <words> | --key <url|id|sha256> | --file <path> | --repo
+kb.py check [--staged] [--fix] [--archive] [--okf | --okf-raw]
+kb.py index [--check]
+kb.py mv <from> <to>
+kb.py sync [--vault v] [--hook] [--format cursor]
+kb.py log [path] [--since 7.days]
+kb.py init <name> [...]
+kb.py hash <file>
+kb.py extract /assets/<file> [--type TYPE | --secondary] [--title TITLE]
+kb.py setup [--remove] [--yes] [--dry-run] [--print]
+```
+
+`sync` fetches every vault in parallel (3 s each, no prompts) and only ever fast-forwards a clean vault that is behind. It warns about a vault that is behind with local changes, diverged, or mid-merge, notes unpushed commits, says when it is offline, skips a vault with `index.lock`, and starts `git lfs pull` in the background after a fast-forward. It never merges, rebases, stashes, resets or pushes.
+
+## Sources
+
+Keep the original in `/assets/<slug>.<ext>` under Git LFS. Run `kb.py extract /assets/<slug>.pdf --title "<title>"` to create `resources/notes/<slug>.md`. The note holds the full text after an `Original:` link. Complete the frontmatter with the canonical URL, authors, publication date, page count when known and a one-sentence summary in `description`. Web clips and video transcripts become the source notes directly. Their originals can stay online.
+
+For evidence that belongs to just one project, add `--project projects/study` to the extraction command. The source note goes in `projects/study/notes/`. Add it to `projects/study/moc.md` under the relevant topic. Keep the original in `assets/`.
+
+Search the source note for exact quotes. Keep its text unchanged. Put analysis, takeaways and recall questions in concept notes (`type: Note`) that link the source and cite pages such as `[p. 4](/assets/<slug>.pdf#page=4)`.
+
+For another file of the same source, use `kb.py extract /assets/<slug>-2.pdf --secondary` and add the printed entry to the source note's `x-kb-files`. Link the source once in the map. Its folder index lists the source and each typed extract separately.
+
+## OKF
+
+llm-wiki-para notes are OKF 0.3 concepts, and llm-wiki-para ships the official okf-generate and okf-consume skills unchanged, pinned to one upstream commit. The llm-wiki-para skill sends every write through okf-generate's rules (sources and footnotes for claims, honest `generated`, no invented `verified`) and overrides six of its steps: llm-wiki-para's folders, links from the vault root, indexes from `kb.py index`, no `log.md`, an explicit `status` on every note, and moves with `kb.py mv` instead of deprecated stubs. `kb.py check --okf` runs okf-generate's validator on a vault; it needs PyYAML or uv. If you also install the upstream OKF plugin, you will have two copies of these skills, so install only one.
+
+The normal OKF report separates expected findings in preserved captures and non-concept files. Inbox findings stay visible. Use `kb.py check --okf-raw` for all upstream findings. [How to read the report](skills/llm-wiki-para/references/conventions.md#reading-the-okf-report).
+
+<details>
+<summary>Repository guide and bundled skills</summary>
+
 
 ```text
 .claude-plugin/                   plugin.json and marketplace.json (Claude Code)
@@ -35,112 +212,12 @@ tests/test_kb.py                  python tests/test_kb.py -v
 
 The script and the files it writes into a vault keep the short name `kb`: `kb.py`, `.wiki/kb.yaml`, the `x-kb-*` frontmatter keys and the `kb:` markers in generated files. Vaults made before the rename keep working unchanged.
 
-## Install
+</details>
 
-Install from a local clone:
+## Version 0.2 limits
 
-```sh
-ghq get git@github.com:t04dJ14n9/llm-wiki-para.git
-cd "$(ghq root)/github.com/t04dJ14n9/llm-wiki-para"
-```
-
-Requirements: Python 3.9+ (CI tests 3.11 to 3.14), Git, and git-lfs for PDFs and images. `uv` (for `uvx`) is used by the ingest flows to read PDFs without installing anything globally.
-
-### Claude Code
-
-```text
-/plugin marketplace add <path to the clone>
-/plugin install llm-wiki-para@llm-wiki-para
-```
-
-You get the skills, `/llm-wiki-para:init`, and the SessionStart hook that syncs every vault and tells the agent where they are.
-
-### Codex, Cursor and Gemini CLI
-
-```sh
-npx skills add <path to the clone> -g --agent codex cursor gemini-cli --skill '*'
-```
-
-This copies the six skills to `~/.agents/skills/`, which Codex, Cursor and Gemini CLI all read. Run it again after `git pull` to update. Then add the user-level block, which tells the agent the vaults exist and when to use them:
-
-```sh
-python3 ~/.agents/skills/llm-wiki-para/scripts/kb.py setup          # shows the diff, asks; writes ~/.claude/CLAUDE.md, ~/.codex/AGENTS.md, ~/.gemini/GEMINI.md
-python3 ~/.agents/skills/llm-wiki-para/scripts/kb.py setup --print  # for Cursor: paste into Settings > Rules > User Rules
-```
-
-Optional start-of-session sync:
-
-- **Codex:** merge `docs/codex/hooks.json` into `~/.codex/hooks.json`, then trust it once with `/hooks`.
-- **Cursor:** merge `docs/cursor/hooks.json` into `~/.cursor/hooks.json`. Cursor's sessionStart context doesn't always reach the model, so the user-level block also tells the agent to run `kb.py sync` before its first write.
-- **Gemini CLI:** no hook yet; the user-level block in `~/.gemini/GEMINI.md` tells the agent to run `kb.py sync` before its first write.
-
-### What differs between the tools
-
-| | Claude Code | Codex | Cursor | Gemini CLI |
-| --- | --- | --- | --- | --- |
-| Skills | plugin, auto-loaded | `~/.agents/skills/` via npx skills | `~/.agents/skills/` via npx skills | `~/.agents/skills/` via npx skills |
-| `/llm-wiki-para:init` | slash command | ask "set up an llm-wiki-para vault"; the skill's references/init.md has the steps | same as Codex | same as Codex |
-| Sync on start | plugin hook | optional `hooks.json`, trusted once | optional `hooks.json`; the user-level line is the backstop | the user-level line |
-| User-level line | `kb.py setup` writes `~/.claude/CLAUDE.md` | `~/.codex/AGENTS.md` | paste `setup --print` into User Rules | `~/.gemini/GEMINI.md` |
-| PDF viewer tools (optional) | when a viewer's MCP server is configured | same | same | same |
-
-## First vault
-
-```sh
-python3 <llm-wiki-para skill>/scripts/kb.py init personal --description "Generic knowledge, papers and side projects."
-python3 <llm-wiki-para skill>/scripts/kb.py init work --lang zh-CN --repo-hosts git.example.com --description "..."
-```
-
-or `/llm-wiki-para:init personal` in Claude Code. Init never overwrites: on an existing folder it only adds what is missing, and running it twice changes nothing. It creates the folders, the OKF root `index.md`, `AGENTS.md`, `.wiki/kb.yaml`, LFS rules (every file in `/assets/`), llm-wiki-para's keys in `.obsidian/app.json` and `.vscode/settings.json` (fold each folder's notes under its `index.md`, keep `/assets/`, `archives/` and tool folders out of search), the Web Clipper template in `.wiki/clipper/`, a `.markdownlint-cli2.jsonc` for markdownlint-cli2, folder indexes, a pre-commit hook and one commit.
-
-## Note names
-
-Two independent options in `.wiki/kb.yaml` let a vault preserve native filenames and use them as titles.
-
-```yaml
-filenames: unicode
-titles: filename
-```
-
-For example, `Python 入门.md` gets `title: "Python 入门"`. Run `kb.py check` to see mismatches and `kb.py check --fix` to update titles and indexes. The [naming rules](skills/llm-wiki-para/references/init.md#file-names) also cover renaming and extraction. Existing vaults default to ASCII slugs and independent display titles.
-
-## Project history
-
-Task, decision and fact logs are append-only. Add each new entry last and cite the earlier entry for a correction or completion. `kb.py check` checks their order and compares existing entries with Git history. The pre-commit hook checks the staged version. See [project logs](skills/llm-wiki-para/references/projects.md#append-only-logs).
-
-## The script
-
-```text
-kb.py find --vaults | <words> | --key <url|id|sha256> | --file <path> | --repo
-kb.py check [--staged] [--fix] [--archive] [--okf]
-kb.py index [--check]
-kb.py mv <from> <to>
-kb.py sync [--vault v] [--hook] [--format cursor]
-kb.py log [path] [--since 7.days]
-kb.py init <name> [...]
-kb.py hash <file>
-kb.py extract /assets/<file> [--type TYPE | --secondary] [--title TITLE]
-kb.py setup [--remove] [--yes] [--dry-run] [--print]
-```
-
-`sync` fetches every vault in parallel (3 s each, no prompts) and only ever fast-forwards a clean vault that is behind. It warns about a vault that is behind with local changes, diverged, or mid-merge, notes unpushed commits, says when it is offline, skips a vault with `index.lock`, and starts `git lfs pull` in the background after a fast-forward. It never merges, rebases, stashes, resets or pushes.
-
-## Sources
-
-Keep the original in `/assets/<slug>.<ext>` under Git LFS. Run `kb.py extract /assets/<slug>.pdf --title "<title>"` to create `resources/notes/<slug>.md`. The note holds the full text after an `Original:` link. Complete the frontmatter with the canonical URL, authors, publication date, page count when known and a one-sentence summary in `description`. Web clips and video transcripts become the source notes directly. Their originals can stay online.
-
-Search the source note for exact quotes. Keep its text unchanged. Put analysis, takeaways and recall questions in concept notes (`type: Note`) that link the source and cite pages such as `[p. 4](/assets/<slug>.pdf#page=4)`.
-
-For another file of the same source, use `kb.py extract /assets/<slug>-2.pdf --secondary` and add the printed entry to the source note's `x-kb-files`. Maps and indexes list the source once.
-
-## OKF
-
-llm-wiki-para notes are OKF 0.3 concepts, and llm-wiki-para ships the official okf-generate and okf-consume skills unchanged, pinned to one upstream commit. The llm-wiki-para skill sends every write through okf-generate's rules (sources and footnotes for claims, honest `generated`, no invented `verified`) and overrides six of its steps: llm-wiki-para's folders, links from the vault root, indexes from `kb.py index`, no `log.md`, an explicit `status` on every note, and moves with `kb.py mv` instead of deprecated stubs. `kb.py check --okf` runs okf-generate's validator on a vault; it needs PyYAML or uv. If you also install the upstream OKF plugin, you will have two copies of these skills, so install only one.
-
-## Not in 0.2 yet
-
-- `kb.py migrate --from claude-obsidian` for the existing vaults.
-- Extensions beyond llm-wiki-para-daily and llm-wiki-para-review (PDF highlights, claims).
+- There is no automatic converter for existing claude-obsidian vaults. Review existing content before moving it into the new layout.
+- Daily notes and recall are bundled. PDF annotation storage belongs to your reader.
 
 ## License
 

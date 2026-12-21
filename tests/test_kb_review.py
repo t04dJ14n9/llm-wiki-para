@@ -336,7 +336,7 @@ LOOKBACK_FILES = {
     "resources/notes/Epsilon.md": "---\ntype: Note\ntitle: Epsilon\ndescription: Epsilon note\ncreated: 2026-10-21\n---\n\n# Epsilon\n",
     "resources/notes/Delta.md": "---\ntype: Note\ntitle: Delta\ndescription: Delta note\ncreated: 2026-09-21\n---\n\n# Delta\n",
     "resources/notes/Zeta.md": "---\ntype: Note\ntitle: Zeta\ndescription: Zeta note\ncreated: 2026-12-13\n---\n\n# Zeta\n",
-    "resources/mocs/Map.md": "---\ntype: MOC\ntitle: Map\ncreated: 2026-12-17\n---\n\n- [Alpha](/resources/notes/Alpha.md)\n",
+    "resources/moc.md": "---\ntype: MOC\ntitle: Map\ncreated: 2026-12-17\n---\n\n- [Alpha](/resources/notes/Alpha.md)\n",
     "hot.md": "---\ntype: meta\ntitle: Hot\ncreated: 2026-09-21\n---\n\nHot cache.\n",
     "projects/Demo/tasks.md": (
         "---\ntype: Project Tasks\ntitle: Demo tasks\ncreated: 2026-11-01\n---\n\n## Entries\n\n"
