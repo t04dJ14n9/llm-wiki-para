@@ -13,6 +13,10 @@ Steps for the agent:
 
 What init creates: folders (inbox, assets, projects, areas, resources/mocs, archives, daily when the daily extension is on), the root `index.md` with OKF keys, `AGENTS.md` (no `CLAUDE.md`: Claude Code reads `AGENTS.md` itself), `.wiki/kb.yaml`, LFS lines in `.gitattributes` (every file in `/assets/`, plus PDFs and images anywhere), `.wiki/cache/` (gitignored, for downloads before they are placed), llm-wiki-para's keys merged into `.obsidian/app.json` (Markdown links with absolute paths, attachments in `assets`, new notes in `inbox`), and `.obsidian/daily-notes.json` putting daily notes in `daily/` as `YYYY-MM-DD.md` when the daily extension is on and `.vscode/settings.json`, the Web Clipper template, `.markdownlint-cli2.jsonc` (markdownlint's defaults with llm-wiki-para's few changes), folder indexes, `git init`, `git lfs install --local`, a pre-commit hook, and one commit `chore(vault): set up llm-wiki-para`.
 
+## File names
+
+Set `filenames: unicode` in `.wiki/kb.yaml` to keep native names such as `projects/读书计划/overview.md` and `resources/notes/Python 入门.md`. This is independent of the writing language. The default is `ascii`. Changing the setting leaves existing files in place. Use `kb.py mv` for renames. `kb.py check` warns about characters and names Windows forbids (`CON`, `NUL`, `COM1` and the like, with any extension) and about names that differ only in case. It compares names in Unicode NFC, so a file that macOS stored decomposed still matches a link typed elsewhere, and generated links use NFC. A full-width space can stay raw in a link; write an ASCII space as `%20`. Keep reserved names such as `index.md` and project logs in their standard form.
+
 ## VS Code settings
 
 Init merges these keys into `.vscode/settings.json` and leaves any value already there alone. A file with comments is not touched at all; add the keys by hand.
