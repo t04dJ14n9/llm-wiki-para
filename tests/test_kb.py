@@ -97,8 +97,8 @@ class KbCase(unittest.TestCase):
     def describe_folders(self, vault, *folders):
         for folder in folders:
             p = vault / folder / "index.md"
-            text = p.read_text(encoding="utf-8")
-            p.write_text(text.replace("TODO: describe this folder.", "Reference material."), encoding="utf-8")
+            # Edit only the sentence, preserving the generator's LF bytes on Windows too.
+            p.write_bytes(p.read_bytes().replace(b"TODO: describe this folder.", b"Reference material."))
 
 
 class TestInit(KbCase):
