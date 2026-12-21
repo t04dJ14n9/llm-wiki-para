@@ -39,11 +39,25 @@ Every Markdown file in the bundle with a nonempty string `type` gets one row, in
 - [trial](/projects/study/notes/trial.md) - Results of the first trial.
 ```
 
-Keep `projects/index.md`, the active and archived project indexes, and folders with direct notes, even if there is only one note. Skip empty folders, containers of subfolders, and collections where `moc.md` is the only direct note. For example, use `resources/moc.md` and `resources/notes/index.md` directly. A folder index linked from an authored page stays available.
+### Which folders get an index?
 
-Folder indexes use display titles and omit secondary extracts. They group entries by map topic in `notes/` and by type elsewhere. The generator leaves `assets/` and `inbox/` without folder indexes. Indexes start directly with their sections. Keep curated text in `moc.md` or a separate note. The generator recognizes its listings by their headings and local link rows, and leaves handwritten folder indexes containing prose alone.
+A list of notes earns its place by showing descriptions in one view. A page that only repeats the folders visible in the file explorer adds another step. The rule depends on what the folder contains, so a collection keeps its index as it grows from one note to ten.
 
-`kb.py index --check` reports stale indexes and marks obsolete generated listings with `(remove)` without changing files. Running `kb.py index` applies both updates and removals. `kb.py check` also flags them, and `kb.py check --fix` regenerates them. The pre-commit hook builds the catalog from staged files. A generated link does not count as an incoming link for orphan checks.
+| Folder or page | Behavior |
+| --- | --- |
+| Vault root | Always keep the complete OKF catalog, including the contents of folders without indexes. |
+| `projects/` | Keep the project directory. Each project links to its own index and gets its description from `overview.md`. |
+| Active and archived project roots | Keep the local entry point for the overview, map, logs and any indexed subfolders. |
+| `notes/`, `areas/`, `daily/` and other collections | List direct typed notes, even a single one. Secondary extracts appear separately only in the root catalog. |
+| `resources/` with only `moc.md` and subfolders | Open the map directly. Use `resources/notes/index.md` for the generated list. |
+| Empty folders or containers such as `archives/` holding only project folders | Omit the intermediate listing. The nested headings in the root catalog still lead to every project. |
+| `inbox/` and `assets/` | Leave the folder without a generated listing. |
+
+An explicit link from an authored page keeps a folder index available. The generator drops an obsolete listing only when it recognizes the generated format. A list consisting entirely of headings and local link rows can look generated. Put custom introductions in a separate page and keep topic order in the map.
+
+Folder indexes use display titles. They group entries by map topic in `notes/` and by type elsewhere. Maps and indexes start with their first section, without an H1 or a generated comment. The root catalog and maps keep their title in frontmatter.
+
+`kb.py index --check` reports stale indexes and marks obsolete generated listings with `(remove)` without changing files. Running `kb.py index` applies both updates and removals. `kb.py check` also flags them, and `kb.py check --fix` regenerates them. The pre-commit hook builds from staged files and preserves unstaged edits to indexes. Only authored links count toward the orphan check, since a generated catalog includes every note automatically.
 
 ## Frontmatter
 

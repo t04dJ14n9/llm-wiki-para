@@ -36,9 +36,14 @@ From anywhere, choose the vault yourself from its root `index.md` description an
 
 If no session hook already reported a sync this session, run `kb.py sync --vault <v>` before the first write. If it says the vault is behind with local changes, or diverged, tell the user before writing. After you commit, run `kb.py sync` once more: if the remote moved meanwhile it reports diverged, so tell the user and leave the merge or rebase to them; never do either yourself. A PDF that starts with `version https://git-lfs` is still an LFS pointer: run `git lfs pull` first.
 
-## Search (progressive disclosure)
+## Find a note
 
-Use the root `index.md` as a catalog of every typed Markdown file. Follow its nested folder headings or search by filename. Read only the relevant folder indexes and maps (`resources/moc.md` or `<project>/moc.md`) on the path to the answer, then the notes. Use `kb.py find` for titles and descriptions and `rg` for bodies; `kb.py log --since 7.days` shows what changed lately. Before creating a note, check the map or project it belongs to for one that already covers it. When the user asks how far a note can be trusted (verified, stale, draft), or points at an OKF bundle that is not an llm-wiki-para vault, use the okf-consume skill. For exact quotes or numbers, search the source note itself (`rg` in the relevant `notes/<slug>.md`) and cite the original.
+- **Search the whole vault** in the root `index.md`. Each Markdown file with a nonempty `type` appears once, including secondary extracts, daily notes, archives and typed inbox entries. Untyped files stay out. Search by filename or description. In Outline, follow `## projects/` → `### study/` → `#### notes/`. Each heading names just its folder.
+- **Browse by subject** in `resources/moc.md` or a project’s `moc.md`. Start with `##` topics and nest subtopics under them. Maps and indexes omit the repeated H1 and generator comment. Map links define membership, so notes need no extra fields to track which maps they came from.
+- **Browse one folder** through `projects/index.md`, a project’s own index, or a list of its direct notes. A short list still shows descriptions. There is no minimum note count. Skip redundant listings where only a map or subfolders remain, such as `resources/` and `archives/`. Keep explicitly linked indexes and handwritten prose. Preview removals with `kb.py index --check`. See [catalog and folder indexes](references/conventions.md#catalog-and-folder-indexes).
+- **In VS Code**, keep `AGENTS.md`, `README.md` and `index.md` visible together. Fold notes under their folder’s index. VSCodian’s Projects view offers the shared map, project overviews, maps and logs, with archives collapsed. Follow the maps to individual notes.
+
+Use `kb.py find` for titles and descriptions, `rg` for bodies and `kb.py log --since 7.days` for recent changes. Before creating a note, check its map or project for existing coverage. For exact quotes or numbers, read and cite the source note. Use okf-consume for questions about trust, verification or staleness and for other OKF bundles.
 
 ## Write
 
@@ -48,7 +53,7 @@ Each note is an OKF 0.3 concept, so the okf-generate skill's Rules apply to ever
 
 1. Folders and file names follow this page, not okf-generate's `tables/` or `metrics/`.
 2. Links start at the vault root (`/resources/...`), not relative to the file.
-3. `kb.py index` preserves the OKF root frontmatter and replaces the entire body. Start directories and map topics at `##`, with one more `#` per level. Keep introductions in `README.md`. Folders that just contain a map or subfolders can go without a separate index.
+3. `kb.py index` keeps the OKF root frontmatter and replaces the entire catalog body. Keep introductions in `README.md` and curated navigation in `moc.md`.
 4. There is no `log.md`, because Git is the log (`kb.py log`).
 5. Every note states `status`, `stable` included.
 6. A move or rename uses `kb.py mv`, which rewrites every link, so no deprecated stub stays at the old path.
@@ -56,7 +61,7 @@ Each note is an OKF 0.3 concept, so the okf-generate skill's Rules apply to ever
 Put **analysis, takeaways and recall questions** in concept notes (`type: Note`). Link the source note and cite claims with a page (`[p. 4](/assets/<slug>.pdf#page=4)`), heading or timestamp. For other claims use a `[^id]` footnote whose `id` is in `sources`.
 
 - **Where:** Reusable concepts and sources go in `resources/notes/`. Project-specific reports, sources, settings, measurements and examples go in `projects/<slug>/notes/`. Keep `overview.md` and logs at the project root (references/projects.md). Link shared knowledge from projects. Keep one idea or source per note.
-- **Maps:** Use one `moc.md` beside each `notes/` folder, including archived projects. Name each `##` topic by subject, such as RPC. Use `###` for subtopics. When `kb.py check` warns about more than 20 direct entries in a section (configurable in `.wiki/kb.yaml`), split it by subject. The generated notes index follows these headings (references/conventions.md).
+- **Maps:** Use one `moc.md` beside each `notes/` folder, including archived projects. Split a topic by subject once it exceeds 20 direct entries. Set `moc_group_limit` in `.wiki/kb.yaml` to change that warning threshold. The generated notes index follows the first occurrence of each note in map order. See [maps](references/conventions.md#maps).
 - **Areas and inbox:** `areas/<slug>.md` describes a long-term responsibility, its standards, maps and review cadence. Projects name their area in `x-kb-area`. Leave drops in `inbox/` untouched until filing them. Checks and cleanups skip them.
 - **Project logs are append-only.** Append new tasks, decisions and facts after the last numbered entry, before any footnotes. Use the highest number in that file plus one. Preserve every prior entry. Record corrections, completions and superseding decisions as new entries that cite the original (references/projects.md).
 - **Templates:** use `templates/<type>.md` from this skill, unless the vault has `.wiki/templates/<type>.md`, which wins. Fill every `{{...}}` and drop lines you have nothing for.
