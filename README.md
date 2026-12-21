@@ -1,55 +1,75 @@
-# llm-wiki-para
+<h1 align="center">llm-wiki-para</h1>
 
-llm-wiki-para is a lightweight knowledge base construction skill for coding agents. It builds and keeps a personal knowledge vault, in `~/vaults/<name>/`, out of plain Markdown and Git, so the agent you already work with can capture papers, books, web pages and videos, connect them, and find them again.
+<p align="center">
+  <strong>Build a knowledge base with the coding agent you already use.</strong><br>
+  Keep the sources, connect the notes, and track each change in Git.
+</p>
 
-- **PARA plus maps of content:** projects, areas, resources and archives, with every concept and source as one flat note in `resources/notes/` reached through maps.
-- **Git is the history:** each change is ordinary file edits and one commit. `kb.py log` shows a project's or note's history, and vaults sync on session start by fast-forward only.
-- **Full-text source notes:** `kb.py extract` turns a PDF, EPUB, Word document or slide deck into one note that holds the unedited full text, with the original kept in `/assets/` under Git LFS. One ingestion guide covers every format.
-- **Links into PDFs:** notes cite a passage as `/assets/<slug>.pdf#page=7:~:text=start,end`, and the notes that link a PDF are its backlinks.
-- **Generated indexes:** every folder gets an `index.md` built from the notes' one-line descriptions, rebuilt by a pre-commit hook and checked by `kb.py check`.
-- **Plain, portable Markdown:** root-relative links that GitHub, Obsidian, VS Code and OKF all follow, diagrams as inline Mermaid, a markdownlint config, and OKF 0.3 compatibility for any OKF reader.
-- **Compatible with Obsidian:** open the vault folder as an Obsidian vault. Notes use Markdown links Obsidian follows, and the bundled obsidian-markdown skill teaches the agent Obsidian's callouts, embeds and properties.
-- **Ready to open:** `kb.py init` sets up Git LFS, the pre-commit hook, Obsidian's link, attachment and new-note settings, VS Code's search exclusions and file nesting, and Lumière's folder links (a link to a folder opens its `index.md`).
-- **One skill, four agents:** llm-wiki-para is a thin skill plus one standard-library script. It runs in **Claude Code** (as a plugin), **Codex**, **Cursor** and **Gemini CLI** (installed with `npx skills`).
+<p align="center">
+  <a href="#install">Install</a> &nbsp; · &nbsp;
+  <a href="#first-vault">First vault</a> &nbsp; · &nbsp;
+  <a href="#inside-the-vault">Layout</a> &nbsp; · &nbsp;
+  <a href="#project-history">Project history</a> &nbsp; · &nbsp;
+  <a href="#the-script">Commands</a> &nbsp; · &nbsp;
+  <a href="#okf">OKF</a>
+</p>
 
-llm-wiki-para is best used together with [Lumière](https://github.com/t04dJ14n9/Lumiere), a VS Code extension (`t04dJ14n9.lumiere`) for reading and editing Markdown and PDFs side by side: it follows llm-wiki-para's root-relative links, opens passage links at the quoted words, and shows each PDF's backlinks while you read. llm-wiki-para doesn't need it: any editor that opens Markdown, including Obsidian and plain VS Code, works with the same vault.
+![A paper from the inbox becomes a linked note on spaced practice and a decision in a study project](docs/vault-workflow.svg)
 
-## What's in the repo
+**Claude Code · Codex · Cursor · Gemini CLI** &nbsp; / &nbsp; **Markdown · Git · OKF 0.3**
+
+Drop a paper into `inbox/`. Ask your agent to file it, cite the exact passage, and link it to a project. The PDF stays in `assets/`, its full text stays in a source note, and your interpretation goes in a separate note. You can follow a claim back to a page or use Git to see how your thinking changed.
+
+## Try a reading workflow
+
+> I put a paper about spaced recall in my inbox. Keep the original, find the passage on review intervals, and link it to my study plan. Show me the changes before committing.
+
+| What you can open | What you find |
+| --- | --- |
+| `resources/notes/recall.md` | The complete source text and a link to the original paper |
+| `resources/notes/review.md` | Your explanation and a citation such as `[p. 7](/assets/recall.pdf#page=7)` |
+| `projects/study/decisions.md` | A dated decision that links back to the evidence |
+| `index.md` | A generated directory of notes and projects |
+
+Use Obsidian, VS Code, or any Markdown editor. For side-by-side reading and passage links, [VSCodian](https://github.com/t04dJ14n9/Lumiere) is the upcoming successor to [Lumière](https://marketplace.visualstudio.com/items?itemName=t04dj14n9.lumiere). Both work with ordinary Markdown files.
+
+## Inside the vault
+
+Organize actions with **PARA**. Group reusable knowledge with **maps of content**, so a note can belong to several subjects without being duplicated.
 
 ```text
-.claude-plugin/                   plugin.json and marketplace.json (Claude Code)
-commands/init.md                  /llm-wiki-para:init (Claude Code)
-hooks/hooks.json                  SessionStart: sync every vault (Claude Code)
-skills/llm-wiki-para/             the core skill: SKILL.md, references/, templates/, clipper/, scripts/kb.py
-skills/llm-wiki-para-daily/       daily notes extension
-skills/llm-wiki-para-review/      recall and look-back extension (scripts/review.py)
-skills/obsidian-markdown/         vendored from kepano/obsidian-skills (MIT)
-skills/okf-generate/              vendored from open-knowledge-format (Apache-2.0): OKF writing rules and validator
-skills/okf-consume/               vendored from open-knowledge-format (Apache-2.0): reading OKF bundles with trust checks
-docs/codex/hooks.json             optional SessionStart hook for Codex
-docs/cursor/hooks.json            optional sessionStart hook for Cursor
-tests/test_kb.py                  python tests/test_kb.py -v
+vault/
+├── index.md             Start here
+├── inbox/               Material waiting to be filed
+├── projects/            Goals, decisions, tasks and facts
+├── areas/               Ongoing responsibilities
+├── resources/
+│   ├── mocs/            Maps linking related ideas
+│   └── notes/           Source texts and your own notes
+├── archives/            Finished projects and areas
+├── assets/              Original documents and images in Git LFS
+└── daily/               Optional plans and review prompts
 ```
 
-`skills/` is the single source of truth: Claude Code loads it through the plugin, and `npx skills` copies the same folders for Codex, Cursor and Gemini CLI. `scripts/kb.py` lives inside the llm-wiki-para skill so every install carries it.
+**Keep the vault navigable.** Each folder index uses the notes’ one-line descriptions. A pre-commit hook rebuilds indexes and checks staged edits. You can also run `kb.py check` at any time.
 
-The script and the files it writes into a vault keep the short name `kb`: `kb.py`, `.wiki/kb.yaml`, the `x-kb-*` frontmatter keys and the `kb:` markers in generated files. Vaults made before the rename keep working unchanged.
+**Keep the history readable.** Project logs grow in order. Git records revisions, and session sync only fast-forwards clean vaults. The optional [daily](skills/llm-wiki-para-daily/SKILL.md) and [review](skills/llm-wiki-para-review/SKILL.md) skills bring earlier material back for recall.
 
 ## Install
 
-Install from a local clone:
+Start with Python 3.9+, Git and Git LFS. Install from a local clone so you can inspect the skill before running it.
 
 ```sh
-ghq get git@github.com:t04dJ14n9/llm-wiki-para.git
-cd "$(ghq root)/github.com/t04dJ14n9/llm-wiki-para"
+git clone https://github.com/t04dJ14n9/llm-wiki-para.git
+cd llm-wiki-para
 ```
 
-Requirements: Python 3.9+ (CI tests 3.11 to 3.14), Git, and git-lfs for PDFs and images. `uv` (for `uvx`) is used by the ingest flows to read PDFs without installing anything globally.
+For PDF extraction, install `uv` so the ingest tools can run with `uvx`.
 
 ### Claude Code
 
 ```text
-/plugin marketplace add <path to the clone>
+/plugin marketplace add .
 /plugin install llm-wiki-para@llm-wiki-para
 ```
 
@@ -58,7 +78,7 @@ You get the skills, `/llm-wiki-para:init`, and the SessionStart hook that syncs 
 ### Codex, Cursor and Gemini CLI
 
 ```sh
-npx skills add <path to the clone> -g --agent codex cursor gemini-cli --skill '*'
+npx skills add . -g --agent codex cursor gemini-cli --skill '*'
 ```
 
 This copies the six skills to `~/.agents/skills/`, which Codex, Cursor and Gemini CLI all read. Run it again after `git pull` to update. Then add the user-level block, which tells the agent the vaults exist and when to use them:
@@ -74,7 +94,9 @@ Optional start-of-session sync:
 - **Cursor:** merge `docs/cursor/hooks.json` into `~/.cursor/hooks.json`. Cursor's sessionStart context doesn't always reach the model, so the user-level block also tells the agent to run `kb.py sync` before its first write.
 - **Gemini CLI:** no hook yet; the user-level block in `~/.gemini/GEMINI.md` tells the agent to run `kb.py sync` before its first write.
 
-### What differs between the tools
+<details>
+<summary>Compare agent support and startup hooks</summary>
+
 
 | | Claude Code | Codex | Cursor | Gemini CLI |
 | --- | --- | --- | --- | --- |
@@ -84,14 +106,15 @@ Optional start-of-session sync:
 | User-level line | `kb.py setup` writes `~/.claude/CLAUDE.md` | `~/.codex/AGENTS.md` | paste `setup --print` into User Rules | `~/.gemini/GEMINI.md` |
 | PDF viewer tools (optional) | when a viewer's MCP server is configured | same | same | same |
 
+</details>
+
 ## First vault
 
 ```sh
-python3 <llm-wiki-para skill>/scripts/kb.py init personal --description "Generic knowledge, papers and side projects."
-python3 <llm-wiki-para skill>/scripts/kb.py init work --lang zh-CN --repo-hosts git.example.com --description "..."
+python3 skills/llm-wiki-para/scripts/kb.py init reading --description "Reading notes, papers and study plans."
 ```
 
-or `/llm-wiki-para:init personal` in Claude Code. Init never overwrites: on an existing folder it only adds what is missing, and running it twice changes nothing. It creates the folders, the OKF root `index.md`, `AGENTS.md`, `.wiki/kb.yaml`, LFS rules (every file in `/assets/`), llm-wiki-para's keys in `.obsidian/app.json` and `.vscode/settings.json` (fold each folder's notes under its `index.md`, keep `/assets/`, `archives/` and tool folders out of search), the Web Clipper template in `.wiki/clipper/`, a `.markdownlint-cli2.jsonc` for markdownlint-cli2, folder indexes, a pre-commit hook and one commit.
+In Claude Code, run `/llm-wiki-para:init reading` instead. The vault lives in `~/vaults/reading/`. On an existing folder, init only adds what is missing, and running it twice changes nothing. It creates the folders, the OKF root `index.md`, `AGENTS.md`, `.wiki/kb.yaml`, LFS rules (every file in `/assets/`), llm-wiki-para's keys in `.obsidian/app.json` and `.vscode/settings.json` (fold each folder's notes under its `index.md`, keep `/assets/`, `archives/` and tool folders out of search), the Web Clipper template in `.wiki/clipper/`, a `.markdownlint-cli2.jsonc` for markdownlint-cli2, folder indexes, a pre-commit hook and one commit.
 
 ## Note names
 
@@ -109,6 +132,8 @@ For example, `Python 入门.md` gets `title: "Python 入门"`. Run `kb.py check`
 Task, decision and fact logs are append-only. Add each new entry last and cite the earlier entry for a correction or completion. `kb.py check` checks their order and compares existing entries with Git history. The pre-commit hook checks the staged version. See [project logs](skills/llm-wiki-para/references/projects.md#append-only-logs).
 
 ## The script
+
+Run commands from the vault root. Here `kb.py` stands for `python3 /path/to/llm-wiki-para/skills/llm-wiki-para/scripts/kb.py`.
 
 ```text
 kb.py find --vaults | <words> | --key <url|id|sha256> | --file <path> | --repo
@@ -137,10 +162,35 @@ For another file of the same source, use `kb.py extract /assets/<slug>-2.pdf --s
 
 llm-wiki-para notes are OKF 0.3 concepts, and llm-wiki-para ships the official okf-generate and okf-consume skills unchanged, pinned to one upstream commit. The llm-wiki-para skill sends every write through okf-generate's rules (sources and footnotes for claims, honest `generated`, no invented `verified`) and overrides six of its steps: llm-wiki-para's folders, links from the vault root, indexes from `kb.py index`, no `log.md`, an explicit `status` on every note, and moves with `kb.py mv` instead of deprecated stubs. `kb.py check --okf` runs okf-generate's validator on a vault; it needs PyYAML or uv. If you also install the upstream OKF plugin, you will have two copies of these skills, so install only one.
 
-## Not in 0.2 yet
+<details>
+<summary>Repository guide and bundled skills</summary>
 
-- `kb.py migrate --from claude-obsidian` for the existing vaults.
-- Extensions beyond llm-wiki-para-daily and llm-wiki-para-review (PDF highlights, claims).
+
+```text
+.claude-plugin/                   plugin.json and marketplace.json (Claude Code)
+commands/init.md                  /llm-wiki-para:init (Claude Code)
+hooks/hooks.json                  SessionStart: sync every vault (Claude Code)
+skills/llm-wiki-para/             the core skill: SKILL.md, references/, templates/, clipper/, scripts/kb.py
+skills/llm-wiki-para-daily/       daily notes extension
+skills/llm-wiki-para-review/      recall and look-back extension (scripts/review.py)
+skills/obsidian-markdown/         vendored from kepano/obsidian-skills (MIT)
+skills/okf-generate/              vendored from open-knowledge-format (Apache-2.0): OKF writing rules and validator
+skills/okf-consume/               vendored from open-knowledge-format (Apache-2.0): reading OKF bundles with trust checks
+docs/codex/hooks.json             optional SessionStart hook for Codex
+docs/cursor/hooks.json            optional sessionStart hook for Cursor
+tests/test_kb.py                  python tests/test_kb.py -v
+```
+
+`skills/` is the single source of truth: Claude Code loads it through the plugin, and `npx skills` copies the same folders for Codex, Cursor and Gemini CLI. `scripts/kb.py` lives inside the llm-wiki-para skill so every install carries it.
+
+The script and the files it writes into a vault keep the short name `kb`: `kb.py`, `.wiki/kb.yaml`, the `x-kb-*` frontmatter keys and the `kb:` markers in generated files. Vaults made before the rename keep working unchanged.
+
+</details>
+
+## Version 0.2 limits
+
+- There is no automatic converter for existing claude-obsidian vaults. Review existing content before moving it into the new layout.
+- Daily notes and recall are bundled. PDF annotation storage belongs to your reader.
 
 ## License
 
