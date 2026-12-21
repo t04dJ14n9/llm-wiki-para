@@ -26,25 +26,24 @@ Run `kb.py index` at the vault root. A folder gets an `index.md` and a row in it
 
 Each index lists only **direct children**. The root index always keeps the bundle’s OKF header, including `okf_version`, `title`, `description`, `license` and any other fields. Lower indexes have no frontmatter (OKF §8.1, E004).
 
-Every index body is a single bullet list without headings or generator comments. Put eligible subfolders first in name order, then all direct typed notes in ascending filename order after Unicode NFC normalization. This includes daily notes, maps and extracts. Use the filename without its final `.md` as the link label and follow it with the note’s one-sentence `description`. Keep titles, types and status labels out of the listing.
+Every index body is a single bullet list without headings or generator comments. Put eligible subfolders first in name order, each as a bare link, then all direct typed notes in ascending filename order after Unicode NFC normalization. This includes daily notes, maps and extracts. Use the filename without its final `.md` as the link label and follow it with the note’s one-sentence `description`. Keep titles, types and status labels out of the listing.
 
 For example, `projects/study/index.md` can contain these entries.
 
 ```markdown
-- [notes/](/projects/study/notes/index.md) - Measurements and plans for the study.
+- [notes/](/projects/study/notes/index.md)
 - [moc](/projects/study/moc.md) - Questions and evidence grouped by subject.
 - [overview](/projects/study/overview.md) - Goals and current progress.
 ```
 
 The report `projects/study/notes/trial.md` appears only in `projects/study/notes/index.md`. An extract named `trial.pdf.md` has the link label `trial.pdf`.
 
-### Describe a folder in its parent
+### Folder rows
 
-The only text to edit in a generated listing is the sentence after ` - ` on a **folder** row. For the example above, edit the sentence about measurements in `projects/study/index.md`. Describe the study itself in `projects/index.md`. The overview has its own independent note description.
+A folder row is only the folder’s name and link, with no description. A lower index has no frontmatter, so a folder has no description of its own to show. To say what a folder holds, write it in a note in that folder, such as its `overview.md` or `moc.md`.
 
-- The first typed note can add several folders at once. Replace `TODO: describe this folder.` in each parent’s index and stage those edits. `kb.py check` warns about missing note descriptions and outstanding placeholders.
-- Regeneration matches folder rows by link target after percent-decoding and Unicode NFC normalization. It rebuilds labels and links, keeps the sentence and drops rows for removed folders.
-- Use `kb.py mv` to rename or move a folder. Its sentence follows it, even across parents. A manual filesystem move loses that association. Restore the description in the new parent if needed.
+- Regeneration rebuilds every row from the folder tree, so a sentence typed after a folder link is dropped.
+- Use `kb.py mv` to rename or move a folder, so that links into it are rewritten.
 - Changing a note’s description updates only its own folder’s index, even deep in the tree. When the last typed note leaves a branch, the generator removes its obsolete indexes and parent rows. It stops at the first ancestor with typed content or at the root. The pre-commit hook reads the staged snapshot.
 
 `kb.py index --check` previews changes and removals without writing. `kb.py index` and `kb.py check --fix` rebuild listings and prune obsolete generated indexes. They preserve handwritten prose in lower indexes. Both `kb.py index --check` and `kb.py check` flag those pages for review. A page made entirely of headings and local link rows can look generated. Keep custom prose in a note and use maps for curated navigation. Only authored links count toward the orphan check.
@@ -54,8 +53,8 @@ The only text to edit in a generated listing is the sentence after ` - ` on a **
 The [folder rule in issue #6](https://github.com/t04dJ14n9/llm-wiki-para/issues/6) also applies when upgrading from [PR #5](https://github.com/t04dJ14n9/llm-wiki-para/pull/5) or an earlier layout with indexes in empty folders.
 
 1. Keep any root introduction in `README.md`. Move handwritten material out of lower indexes and keep a copy until reviewed. Redirect links to former index headings or retiring indexes to the relevant file or map topic.
-2. Run `kb.py index --check` and review the planned additions, changes and removals. Then run `kb.py index`. It rebuilds the root listing, restores intermediate indexes leading to typed notes and reuses existing folder descriptions.
-3. Run `kb.py check` and fill in any missing folder descriptions in their parents. Review the changes, then run `kb.py index --check` and `kb.py check --okf`. Search across folders with `kb.py find <words>` for filenames, titles and descriptions or `rg` for text.
+2. Run `kb.py index --check` and review the planned additions, changes and removals. Then run `kb.py index`. It rebuilds the root listing, restores intermediate indexes leading to typed notes and drops any sentence after a folder link. Move a folder sentence you want to keep into a note in that folder first.
+3. Run `kb.py check` and review the changes. Then then run `kb.py index --check` and `kb.py check --okf`. Search across folders with `kb.py find <words>` for filenames, titles and descriptions or `rg` for text.
 
 ## Frontmatter
 

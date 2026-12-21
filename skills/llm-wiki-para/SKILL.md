@@ -52,10 +52,10 @@ Each note is an OKF 0.3 concept, so the okf-generate skill's Rules apply to ever
 
 1. Folders and file names follow this page, not okf-generate's `tables/` or `metrics/`.
 2. Links start at the vault root (`/resources/...`), not relative to the file.
-3. Preview changes with `kb.py index --check`, then run `kb.py index`. Only the root index keeps OKF frontmatter. Edit note descriptions in frontmatter. Replace `TODO: describe this folder.` on each new folder row in its parent’s index. When the last typed note leaves a branch, the generator removes its obsolete indexes and folder rows. See [folder indexes](references/conventions.md#folder-indexes).
+3. Preview changes with `kb.py index --check`, then run `kb.py index`. Only the root index keeps OKF frontmatter. Edit note descriptions in frontmatter. Folder rows are bare links with no description. When the last typed note leaves a branch, the generator removes its obsolete indexes and folder rows. See [folder indexes](references/conventions.md#folder-indexes).
 4. There is no `log.md`, because Git is the log (`kb.py log`).
 5. Every note states `status`, `stable` included.
-6. Use `kb.py mv` to carry the folder description to the new parent and rewrite links on moves and renames.
+6. Use `kb.py mv` to rewrite links on moves and renames.
 
 Put **analysis, takeaways and recall questions** in concept notes (`type: Note`). Link the source note and cite claims with a page (`[p. 4](/assets/<slug>.pdf#page=4)`), heading or timestamp. For other claims use a `[^id]` footnote whose `id` is in `sources`.
 
