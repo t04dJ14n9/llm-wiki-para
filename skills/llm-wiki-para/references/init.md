@@ -26,13 +26,11 @@ Init merges these keys into `.vscode/settings.json` and leaves any value already
   "explorer.fileNesting.enabled": true,
   "explorer.fileNesting.expand": false,
   "explorer.fileNesting.patterns": { "index.md": "*.md" },
-  "lumiere.markdown.links.folderNote": "index.md",
   "search.exclude": { "assets/**": true, "archives/**": true, ".obsidian/**": true,
                       ".wiki/**": true, ".vscode/**": true, ".git/**": true }
 }
 ```
 
 - **Nesting:** in each folder, the other Markdown files fold under `index.md`, collapsed, so the index is the one file you see beside the subfolders; expand it to see the notes. Subfolders, PDFs and images stay unnested. At the vault root, `README.md` and `AGENTS.md` fold under the root `index.md` too: VS Code matches nesting patterns against file names only, with one `*` and no exclusions, so a rule can't leave out the root's files.
-- **Folder links:** with the Lumière extension, a link to a folder (`/projects/reading/`) opens that folder's `index.md`. Other editors ignore the key.
 - **Search:** search and quick open cover live notes only. Originals in `/assets/`, archived projects and areas, and tool folders stay out. `search.exclude` only lists folders to skip, so `inbox/` stays searchable for drops waiting to be ingested. To find an archived note or an original, turn off "Use Exclude Settings and Ignore Files" (the gear icon) in the search panel.
 - **Optional:** `"explorer.sortOrder": "filesFirst"` lists `index.md` above a folder's subfolders. llm-wiki-para doesn't set it, since it changes every folder's order. `files.watcherExclude` is not set either, so the explorer still shows new attachments as they land.
