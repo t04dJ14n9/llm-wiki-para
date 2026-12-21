@@ -31,7 +31,7 @@ Drop a paper into `inbox/`. Ask your agent to file it, cite the exact passage, a
 | `projects/study/decisions.md` | A dated decision that links back to the evidence |
 | `index.md` | A generated directory of notes and projects |
 
-Use Obsidian, VS Code, or any Markdown editor. For side-by-side reading and passage links, [VSCodian](https://github.com/t04dJ14n9/Lumiere) is the upcoming successor to [Lumière](https://marketplace.visualstudio.com/items?itemName=t04dj14n9.lumiere). Both work with ordinary Markdown files.
+Open the vault with Obsidian, VS Code or any Markdown editor. For side-by-side notes and papers, **VSCodian** adds Live Preview, PDF highlights and links back to the quoted passage in VS Code and Cursor.
 
 ## Inside the vault
 
