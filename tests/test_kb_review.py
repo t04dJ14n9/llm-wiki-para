@@ -347,7 +347,10 @@ LOOKBACK_FILES = {
         "---\ntype: Project Decisions\ntitle: Demo decisions\ncreated: 2026-11-01\n---\n\n## Entries\n\n"
         "### 3 Use plain text\n\n2026-11-20 · active · me\n\nKeep it plain.\n"
     ),
+    "projects/New/overview.md": "---\ntype: Project\ntitle: New\ndescription: New project.\n---\n",
     "projects/New/log.md": "## 2026-12-17\n\n- Shipped the reader.\n\n## 2026-12-16\n\n- Not a look-back day.\n",
+    "archives/2026/Old/overview.md": "---\ntype: Project\ntitle: Old\ndescription: Old project.\n---\n",
+    "archives/2026/Old/log.md": "## 2026-11-20\n\n- Archived the old reader.\n",
     "projects/New/decisions/004-keep-it-small.md": (
         "---\ntype: Decision\ntitle: Keep it small\ndescription: Keep the reader small.\nstatus: stable\n"
         "x-kb-decided: \"2026-12-13\"\n---\n\nKeep it small.\n"
@@ -374,6 +377,7 @@ LOOKBACK_ROWS = [
     ("Zeta", "/resources/notes/Zeta.md", [(7, "new Note", "Zeta note")]),
     ("Keep it small", "/projects/New/decisions/004-keep-it-small.md", [(7, "decision", "Keep the reader small.")]),
     ("Gamma", "/resources/notes/Gamma.md", [(14, "new Note", "Gamma note")]),
+    ("Old log, 2026-11-20", "/archives/2026/Old/log.md#2026-11-20", [(30, "log", "Archived the old reader.")]),
     ("3 Use plain text", "/projects/Demo/decisions.md#3-use-plain-text",
      [(30, "decisions", "3 Use plain text: 2026-11-20 · active · me Keep it plain.")]),
     ("2 Old task", "/projects/Demo/tasks.md#2-old-task", [(30, "tasks", "2 Old task: 2026-11-20 · [ ] Pending.")]),

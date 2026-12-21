@@ -624,7 +624,9 @@ def is_record(root: Path, path: Path) -> bool:
 
 def project_logs(root: Path) -> list[Path]:
     """Each project's own log.md (OKF section 9), whose `## YYYY-MM-DD` sections are read by date."""
-    return sorted(p.resolve() for folder in RECORD_FOLDERS for p in (root / folder).glob("*/log.md") if p.is_file())
+    return sorted(p.resolve() for folder in RECORD_FOLDERS for p in (root / folder).rglob("log.md")
+                  if p.is_file() and (p.parent / "overview.md").is_file()
+                  and not any(part.startswith(".") for part in p.relative_to(root).parts))
 
 
 def daily_template_lines(root: Path) -> set[str]:

@@ -1016,8 +1016,11 @@ def project_changes(vault: Path, staged: bool) -> tuple[dict[str, str], dict[str
         new = next(fields) if status.startswith("R") else old
         if Path(old).name in PROJECT_LOGS or (Path(old).name == "log.md" and old.count("/") >= 2):
             logs[new] = old
-        if (old != new and old.partition("/")[2] == new.partition("/")[2]
-                and old.endswith(".md") and old.count("/") >= 2):
+        a, b = old.partition("/")[2], new.partition("/")[2]
+        # Archive and restore keep the path below the project folder; an archive
+        # may add year folders (archives/2026/<slug>/...).
+        if (old != new and old.endswith(".md") and old.count("/") >= 2
+                and (a == b or a.endswith("/" + b) or b.endswith("/" + a))):
             moves[nfc(old)] = nfc(new)
     return logs, moves
 
@@ -1063,37 +1066,44 @@ def relocated_log_links(old: Note, by_rel: dict[str, Note], moves: dict[str, str
 
 
 RETIRED_RECORDS = ("tasks.md", "decisions.md")
-RECORD_LINK = "<project record>"
 
 
-def mask_record_links(note: Note, by_rel: dict[str, Note], *, retired: bool) -> str:
-    """Hide link destinations that the project-layout migration rewrites.
+def record_target(note: Note, link: "Link") -> tuple[str, str] | None:
+    """(project folder, path inside it) for a link into a project folder, else None."""
+    if link.external:
+        return None
+    path, _suffix = link.split()
+    match = re.fullmatch(r"((?:projects|archives)/.+?)/((?:[^/]+\.md)|(?:decisions/[^/]+\.md))",
+                         resolve_target(note.vault, note.rel, path) or "")
+    return (match[1], match[2]) if match else None
 
-    With retired=True, mask links to a project's tasks.md or decisions.md that no
-    longer exists. Otherwise mask links to the project's own todo.md, log.md and
-    decisions/ notes. Labels, fragments of other links and all text stay compared.
+
+def migrated_entry(old: Note, before: str, new: Note, after: str, by_rel: dict[str, Note]) -> bool:
+    """True when `after` is `before` with links to a removed tasks.md or decisions.md repointed.
+
+    The one-time move to todo.md, log.md and decisions/ may change only those link
+    destinations, each to the same project's todo.md, log.md or a decisions/ note.
+    Every other character, labels and the other links included, stays the same.
     """
-    body = note.body
-    edits = []
-    for link in find_links(body):
-        if link.external:
-            continue
-        path, _suffix = link.split()
-        target = resolve_target(note.vault, note.rel, path)
-        match = re.fullmatch(r"((?:projects|archives)/[^/]+)/(.+)", target or "")
-        if not match:
-            continue
-        rest = match[2]
-        if retired:
-            hide = rest in RETIRED_RECORDS and target not in by_rel
-        else:
-            hide = rest in ("todo.md", "log.md") or re.fullmatch(r"decisions/[^/]+\.md", rest) is not None
-        if hide:
-            start, end = link.match.span(3)
-            edits.append((start, end, RECORD_LINK))
-    for start, end, destination in reversed(edits):
-        body = body[:start] + destination + body[end:]
-    return body
+    old_links, new_links = find_links(before), find_links(after)
+    if len(old_links) != len(new_links):
+        return False
+    i = j = 0
+    changed = False
+    for a, b in zip(old_links, new_links):
+        a_dest = a.start + (a.match.start(3) - a.match.start()), a.start + (a.match.end(3) - a.match.start())
+        b_dest = b.start + (b.match.start(3) - b.match.start()), b.start + (b.match.end(3) - b.match.start())
+        if before[i:a_dest[0]] != after[j:b_dest[0]]:
+            return False
+        if before[a_dest[0]:a_dest[1]] != after[b_dest[0]:b_dest[1]]:
+            src, dst = record_target(old, a), record_target(new, b)
+            if not (src and dst and src[0] == dst[0] and src[1] in RETIRED_RECORDS
+                    and f"{src[0]}/{src[1]}" not in by_rel
+                    and (dst[1] in ("todo.md", "log.md") or dst[1].startswith("decisions/"))):
+                return False
+            changed = True
+        i, j = a_dest[1], b_dest[1]
+    return changed and before[i:] == after[j:]
 
 
 def check_entry_order(n: Note, rep: Report, prior_path: str | None,
@@ -1119,11 +1129,10 @@ def check_entry_order(n: Note, rep: Report, prior_path: str | None,
     if entries[:len(previous)] != previous:
         # The one-time move to todo.md, log.md and decisions/ may change where links
         # to the retired tasks.md and decisions.md point. Nothing else may change.
-        old_masked = sorted(project_entries(mask_record_links(old, by_rel, retired=True)), key=lambda e: e[0])
-        new_masked = project_entries(mask_record_links(n, by_rel, retired=False))
-        if old_masked != previous and new_masked[:len(old_masked)] == old_masked:
-            previous = old_masked
-            entries = new_masked
+        if len(entries) >= len(previous) and all(
+                e[0] == p[0] and (e[1] == p[1] or migrated_entry(old, p[1], n, e[1], by_rel))
+                for e, p in zip(entries, previous)):
+            previous = entries[:len(previous)]
     if entries[:len(previous)] != previous:
         rep.err(n.rel, "project log is append-only: keep existing entries intact and append new entries last")
         return
@@ -1307,10 +1316,13 @@ def check_vault(vault: Path, *, only: set[str] | None = None, fix: bool = False)
         if Path(prior).name == "log.md":
             if not log:
                 # A short log whose links kb.py mv rewrote may not read as a Git rename.
-                top, _, rest = prior.partition("/")
-                twin = {"projects": "archives", "archives": "projects"}.get(top, top) + "/" + rest
-                if nfc(twin) in by_rel and twin not in log_paths:
-                    log_paths[twin] = prior
+                # Look for the same project folder name anywhere under projects/ or archives/.
+                slug = Path(prior).parent.name
+                twins = [rel for rel in by_rel if rel != nfc(prior) and rel not in log_paths
+                         and rel.split("/")[0] in ("projects", "archives")
+                         and rel.endswith(f"/{slug}/log.md")]
+                if len(twins) == 1:
+                    log_paths[twins[0]] = prior
                     continue
             if not log or log.path.name != "log.md":
                 previous = git(vault, "show", "HEAD:" + prior)
