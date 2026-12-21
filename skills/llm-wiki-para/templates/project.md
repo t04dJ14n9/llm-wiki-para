@@ -25,11 +25,10 @@ generated: {by: "{{agent}}", at: "{{now}}"}
 
 ## Records
 
+- [Project map](/projects/{{slug}}/moc.md)
 - [Tasks](/projects/{{slug}}/tasks.md)
 - [Decisions](/projects/{{slug}}/decisions.md)
 - [Facts](/projects/{{slug}}/facts.md)
-
-## Reports
 
 ## Related
 

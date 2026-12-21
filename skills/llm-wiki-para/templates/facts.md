@@ -1,11 +1,11 @@
 ---
 type: Facts
 title: "{{project}} · Facts"
-description: "{{what the project has found out, in one sentence}}"
+description: "{{append-only record of findings, in one sentence}}"
 status: draft
 generated: {by: "{{agent}}", at: "{{now}}"}
 ---
-Newest first. Each entry: what happened, what it changes, the evidence.
+Append-only log. Add new entries last in ascending number order. Leave previous entries intact. Each entry: what happened, what it changes, the evidence.
 
 ## Entries
 

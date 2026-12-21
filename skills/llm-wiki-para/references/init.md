@@ -11,11 +11,25 @@ Steps for the agent:
 3. If it printed `next: run ... setup`, run `kb.py setup --dry-run`, show the diff, and run `kb.py setup --yes` only after the user says yes. It adds the llm-wiki-para block to `~/.claude/CLAUDE.md` if `~/.claude` exists, to `~/.codex/AGENTS.md` if `~/.codex` exists, and to `~/.gemini/GEMINI.md` if `~/.gemini` exists. Cursor has no such file: run `kb.py setup --print` and ask the user to paste the block into Cursor Settings > Rules > User Rules.
 4. Tell the user two things they do once by hand, if they use them: import `.wiki/clipper/kb-web-page.json` in Obsidian Web Clipper's settings (and pick this vault there), and open the vault folder in their editor (Obsidian, VS Code or another).
 
-What init creates: folders (inbox, assets, projects, areas, resources/mocs, archives, daily when the daily extension is on), the root `index.md` with OKF keys, `AGENTS.md` (no `CLAUDE.md`: Claude Code reads `AGENTS.md` itself), `.wiki/kb.yaml`, LFS lines in `.gitattributes` (every file in `/assets/`, plus PDFs and images anywhere), `.wiki/cache/` (gitignored, for downloads before they are placed), llm-wiki-para's keys merged into `.obsidian/app.json` (Markdown links with absolute paths, attachments in `assets`, new notes in `inbox`), and `.obsidian/daily-notes.json` putting daily notes in `daily/` as `YYYY-MM-DD.md` when the daily extension is on and `.vscode/settings.json`, the Web Clipper template, `.markdownlint-cli2.jsonc` (markdownlint's defaults with llm-wiki-para's few changes), folder indexes, `git init`, `git lfs install --local`, a pre-commit hook, and one commit `chore(vault): set up llm-wiki-para`.
+What init creates: folders (inbox, assets, projects, areas, resources/notes, archives, daily when the daily extension is on), a shared `resources/moc.md` map, the root `index.md` with OKF keys, `AGENTS.md` (no `CLAUDE.md`: Claude Code reads `AGENTS.md` itself), `.wiki/kb.yaml`, LFS lines in `.gitattributes` (every file in `/assets/`, plus PDFs and images anywhere), `.wiki/cache/` (gitignored, for downloads before they are placed), llm-wiki-para's keys merged into `.obsidian/app.json` (Markdown links with absolute paths, attachments in `assets`, new notes in `inbox`), and `.obsidian/daily-notes.json` putting daily notes in `daily/` as `YYYY-MM-DD.md` when the daily extension is on and `.vscode/settings.json`, the Web Clipper template, `.markdownlint-cli2.jsonc` (markdownlint's defaults with llm-wiki-para's few changes), folder indexes, `git init`, `git lfs install --local`, a pre-commit hook, and one commit `chore(vault): set up llm-wiki-para`.
+
+## Folder indexes
+
+A fresh vault starts with `resources/moc.md`, a typed map. This creates just two indexes. The root `index.md` keeps the OKF header and links to `resources/index.md`, which lists the map under `## MOC`. Empty folders such as `resources/notes/` and `archives/` have no index yet.
+
+After adding the first typed note in a branch, run `kb.py index`. Replace the placeholder for each newly listed folder in its parent’s index. `kb.py check` flags missing descriptions. `kb.py mv` carries folder descriptions across moves. `init` preserves existing indexes. Follow the [migration steps](conventions.md#migrating-the-recursive-catalog-from-pr-5) to upgrade an older vault.
+
+## Map size
+
+The default `moc_group_limit: 20` in `.wiki/kb.yaml` sets the threshold for a warning. It applies separately to each section in the shared and project maps. Use a positive integer to change it. See conventions.md for grouping and migration.
 
 ## File names
 
 Set `filenames: unicode` in `.wiki/kb.yaml` to keep native names such as `projects/读书计划/overview.md` and `resources/notes/Python 入门.md`. This is independent of the writing language. The default is `ascii`. Changing the setting leaves existing files in place. Use `kb.py mv` for renames. `kb.py check` warns about characters and names Windows forbids (`CON`, `NUL`, `COM1` and the like, with any extension) and about names that differ only in case. It compares names in Unicode NFC, so a file that macOS stored decomposed still matches a link typed elsewhere, and generated links use NFC. A full-width space can stay raw in a link; write an ASCII space as `%20`. Keep reserved names such as `index.md` and project logs in their standard form.
+
+Set `titles: filename` independently to require exact, case-sensitive matches between a note’s frontmatter title and its filename without the final `.md`. For example, `Python 入门.md` has `title: "Python 入门"`, `overview.md` has `title: "overview"` and `guide.pdf.md` has `title: "guide.pdf"`. The default is `free`.
+
+Run `kb.py check` to preview mismatches. `kb.py check --fix` updates titles, area references and indexes. It leaves the bundle title, tooling, inbox, assets and captured bodies alone. `kb.py mv` keeps titles in sync on rename. Omit `--title` during extraction so the script derives it from the destination.
 
 ## VS Code settings
 
@@ -25,12 +39,15 @@ Init merges these keys into `.vscode/settings.json` and leaves any value already
 {
   "explorer.fileNesting.enabled": true,
   "explorer.fileNesting.expand": false,
-  "explorer.fileNesting.patterns": { "index.md": "*.md" },
+  "explorer.fileNesting.patterns": { "index.md": "*.md", "AGENTS.md": "index.md" },
   "search.exclude": { "assets/**": true, "archives/**": true, ".obsidian/**": true,
                       ".wiki/**": true, ".vscode/**": true, ".git/**": true }
 }
 ```
 
-- **Nesting:** in each folder, the other Markdown files fold under `index.md`, collapsed, so the index is the one file you see beside the subfolders; expand it to see the notes. Subfolders, PDFs and images stay unnested. At the vault root, `README.md` and `AGENTS.md` fold under the root `index.md` too: VS Code matches nesting patterns against file names only, with one `*` and no exclusions, so a rule can't leave out the root's files.
+- In VS Code Explorer, the reverse nesting rule keeps `AGENTS.md`, `index.md` and `README.md` visible together at the root. If an existing workspace hides the root index with the conditional `files.exclude` rule for `index.md` next to `AGENTS.md`, remove that one exclusion.
+- Inside a notes folder, expand `index.md` to see the other Markdown files. PDFs, images and folders remain separate. The nesting exception matches a sibling `AGENTS.md` by name, so keep that rules file at the root.
+- If nesting is disabled or a custom nesting rule conflicts with the root layout, `init` keeps your values.
+- In Lumière, a link to a project folder such as `/projects/reading/` opens its index with no setting (Lumière opens a folder's `index.md` by default). Generated links point directly to `/projects/reading/index.md` so other editors can follow them. To open a specific map, link to it directly, for example `/resources/moc.md`.
 - **Search:** search and quick open cover live notes only. Originals in `/assets/`, archived projects and areas, and tool folders stay out. `search.exclude` only lists folders to skip, so `inbox/` stays searchable for drops waiting to be ingested. To find an archived note or an original, turn off "Use Exclude Settings and Ignore Files" (the gear icon) in the search panel.
 - **Optional:** `"explorer.sortOrder": "filesFirst"` lists `index.md` above a folder's subfolders. llm-wiki-para doesn't set it, since it changes every folder's order. `files.watcherExclude` is not set either, so the explorer still shows new attachments as they land.
