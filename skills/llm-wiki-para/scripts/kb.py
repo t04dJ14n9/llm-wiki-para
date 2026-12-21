@@ -29,6 +29,7 @@ import shutil
 import subprocess
 import sys
 import time
+import unicodedata
 from pathlib import Path
 from urllib.parse import quote, unquote
 
@@ -152,10 +153,26 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest()
 
 
-def slugify(text: str) -> str:
-    text = text.lower()
-    text = re.sub(r"[^a-z0-9]+", "-", text)
-    return text.strip("-") or "note"
+# Names Windows reserves for devices, with or without an extension (CON, con.md, com1.txt ...).
+WINDOWS_RESERVED_RE = re.compile(r"^(con|prn|aux|nul|com[0-9¹²³]|lpt[0-9¹²³])(\.|$)", re.I)
+
+
+def nfc(text: str) -> str:
+    """Unicode NFC. macOS can store a name decomposed (e + U+0301); a link typed elsewhere is composed."""
+    return unicodedata.normalize("NFC", text)
+
+
+def filename_warning(rel: str, policy: str) -> str | None:
+    if any(WINDOWS_RESERVED_RE.match(part) for part in rel.split("/")):
+        return "file name is reserved on Windows (CON, NUL, COM1 ...)"
+    if policy == "unicode":
+        # Keep mixed case, spaces and native punctuation. Check every component
+        # because a project directory can be just as unportable as a note.
+        if any(re.search(r'[<>:"\\|?*\x00-\x1f]|[ .]$', part) for part in rel.split("/")):
+            return "file name contains a nonportable character or ends in a space or dot"
+    elif re.search(r"[^a-z0-9.\-_/]", rel):
+        return "file name is not a lowercase ASCII slug"
+    return None
 
 
 def github_slug(heading: str) -> str:
@@ -456,7 +473,9 @@ def is_index_dir(vault: Path, d: Path) -> bool:
 # --------------------------------------------------------------------------
 # Links
 
-LINK_RE = re.compile(r"(!?)\[((?:\\.|[^\]\\])*)\]\(\s*(<[^>\n]*>|[^)\s]*(?:\([^)\s]*\)[^)\s]*)*)(\s+(?:\"[^\"]*\"|'[^']*'))?\s*\)")
+# The destination ends at an ASCII space or control character only (CommonMark), so a
+# full-width space (U+3000) stays part of it.
+LINK_RE = re.compile(r"(!?)\[((?:\\.|[^\]\\])*)\]\(\s*(<[^>\n]*>|[^)\x00-\x20\x7f]*(?:\([^)\x00-\x20\x7f]*\)[^)\x00-\x20\x7f]*)*)([ \t\n]+(?:\"[^\"]*\"|'[^']*'))?[ \t\n]*\)")
 WIKI_RE = re.compile(r"!?\[\[[^\]\n]+\]\]")
 FENCE_RE = re.compile(r"^\s*(```|~~~)")
 SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.\-]*:")
@@ -511,6 +530,14 @@ class Link:
         return m.group(1), m.group(2)
 
 
+# Quoted paths can include spaces, commas and parentheses. Match the whole
+# value before considering bare paths so a file prefix cannot count as a link.
+FM_PATH_RE = re.compile(
+    r"""(?P<q>["'])(?P<quoted>/[^"'\n]*?\.[A-Za-z0-9]+)(?:#[^"'\n]*?)?(?P=q)"""
+    r"""|(?<![\w/])(?P<bare>/[^\s,\]\)}'"#]+\.[A-Za-z0-9]+)(?![\w.-])"""
+)
+
+
 # A reference definition: [label]: /path "title". Its target counts like an inline link's.
 REFDEF_RE = re.compile(r"^[ ]{0,3}()\[((?:\\.|[^\]\\])+)\]:[ \t]*(<[^>\n]*>|\S+)([ \t]+(?:\"[^\"\n]*\"|'[^'\n]*'|\([^)\n]*\)))?[ \t]*$", re.M)
 
@@ -554,12 +581,13 @@ def resolve_target(vault: Path, note_rel: str, path_part: str) -> str | None:
             stack.pop()
         else:
             stack.append(part)
-    return "/".join(stack)
+    return nfc("/".join(stack))
 
 
 def link_path(rel: str) -> str:
     """Root-relative link target for a vault path, spaces as %20."""
-    return "/" + quote(rel, safe="/#:~=&-._()")
+    # Keep Unicode readable. Escape Markdown delimiters, whitespace and URL fragments.
+    return "/" + re.sub(r"[\x00-\x7f]+|\s", lambda m: quote(m[0], safe="/:~=&-._"), nfc(rel))
 
 
 # --------------------------------------------------------------------------
@@ -794,11 +822,16 @@ def check_vault(vault: Path, *, only: set[str] | None = None, fix: bool = False)
         notes = load_notes(vault)
         existing = {p.relative_to(vault).as_posix() for d in bundle_dirs(vault) for p in d.iterdir() if p.is_file()}
         existing |= {d.relative_to(vault).as_posix() for d in bundle_dirs(vault)}
+    # Compare names in NFC: links resolve to NFC (resolve_target), whatever form the file system keeps.
+    existing = {nfc(p) for p in existing}
     settings = vault_settings(vault)
     extensions = set(settings.get("extensions") or [])
+    filenames = settings.get("filenames", "ascii")
+    if filenames not in ("ascii", "unicode"):
+        rep.err(".wiki/kb.yaml", "filenames must be ascii or unicode")
     area_titles = {str(n.meta.get("title")) for n in notes
                    if n.type == "Area" and n.rel.split("/")[0] in ("areas", "archives")}
-    by_rel = {n.rel: n for n in notes}
+    by_rel = {nfc(n.rel): n for n in notes}
     inbound: dict[str, set[str]] = {}
     fixed_files = 0
 
@@ -807,6 +840,17 @@ def check_vault(vault: Path, *, only: set[str] | None = None, fix: bool = False)
 
     if "index.md" not in by_rel:
         rep.err("index.md", "the vault root has no index.md (run kb.py init)")
+
+    # Names that differ only in case are one file on Windows and (by default) macOS.
+    folded: dict[str, list[str]] = {}
+    for p in existing:
+        folded.setdefault(p.casefold(), []).append(p)
+    for group in folded.values():
+        if len(group) > 1:
+            for p in sorted(group):
+                if reported(p):
+                    others = ", ".join(q for q in sorted(group) if q != p)
+                    rep.warn(p, f"differs only in case from {others}; Windows and macOS keep one of them")
 
     for n in notes:
         rel, name = n.rel, n.path.name
@@ -844,8 +888,8 @@ def check_vault(vault: Path, *, only: set[str] | None = None, fix: bool = False)
                 ps = n.meta.get("x-kb-project-status")
                 if ps and str(ps) not in PROJECT_STATUSES:
                     rep.err(rel, f"x-kb-project-status {ps!r} is not one of {', '.join(sorted(PROJECT_STATUSES))}")
-                if re.search(r"[^a-z0-9.\-_/]", rel) and n.type:
-                    rep.warn(rel, "file name is not a lowercase ASCII slug")
+                if n.type and (message := filename_warning(rel, filenames)):
+                    rep.warn(rel, message)
                 fm_text = split_frontmatter(n.text)[0] or ""
                 if WIKI_RE.search(fm_text):
                     rep.warn(rel, "wikilink in frontmatter; OKF counts only Markdown links")
@@ -862,8 +906,8 @@ def check_vault(vault: Path, *, only: set[str] | None = None, fix: bool = False)
 
         # A file a note names in its frontmatter (x-kb-files, resource, sources ...) is referenced too.
         fm_refs = (split_frontmatter(n.text)[0] or "") if n.error is None else ""
-        for m in re.finditer(r"(?<![\w/])(/[^\s,\]\)}'\"#]+\.[A-Za-z0-9]+)(?![\w.-])", fm_refs):
-            target = resolve_target(vault, rel, m.group(1))
+        for m in FM_PATH_RE.finditer(fm_refs):
+            target = resolve_target(vault, rel, m["quoted"] or m["bare"])
             if target and target != rel:
                 inbound.setdefault(target, set()).add(rel)
 
@@ -889,7 +933,7 @@ def check_vault(vault: Path, *, only: set[str] | None = None, fix: bool = False)
         for ln in find_links(text):
             if ln.external or not ln.raw or ln.raw.startswith("#"):
                 if ln.raw.startswith("#"):
-                    inbound.setdefault(rel, set())
+                    inbound.setdefault(nfc(rel), set())
                 continue
             line_no = text.count("\n", 0, ln.start) + 1
             where = f"{rel}:{line_no}"
@@ -930,7 +974,7 @@ def check_vault(vault: Path, *, only: set[str] | None = None, fix: bool = False)
     # Orphans: notes in resources/notes that nothing links to.
     for n in notes:
         if n.type and n.rel.startswith("resources/notes/"):
-            if not inbound.get(n.rel) and reported(n.rel):
+            if not inbound.get(nfc(n.rel)) and reported(n.rel):
                 rep.warn(n.rel, "orphan: no note or map links to it")
         if n.type == "Daily" and "daily" not in extensions and reported(n.rel):
             rep.warn(n.rel, "daily note, but the daily extension is not listed in .wiki/kb.yaml")
@@ -938,7 +982,7 @@ def check_vault(vault: Path, *, only: set[str] | None = None, fix: bool = False)
     # Files in /assets that no note, clip or inbox drop links to.
     asset_files = list_assets(vault)
     for rel in asset_files:
-        if not inbound.get(rel) and reported(rel):
+        if not inbound.get(nfc(rel)) and reported(rel):
             rep.warn(rel, UNREFERENCED_TAIL)
     # Files in /assets that Git would store without LFS.
     for rel in assets_without_lfs(vault, asset_files):
@@ -1291,7 +1335,8 @@ def cmd_mv(args) -> int:
             for old, new in moves:
                 # A path in frontmatter may be written raw or percent-encoded (spaces as %20).
                 spellings = {old: new, old.replace(" ", "%20"): new.replace(" ", "%20"),
-                             quote(old, safe="/"): quote(new, safe="/")}
+                             quote(old, safe="/"): quote(new, safe="/"),
+                             link_path(old)[1:]: link_path(new)[1:]}
                 for spelled, replacement in spellings.items():
                     new_fm = re.sub(r"(?<![\w/])/" + re.escape(spelled) + r"(?=[/\s,\]\)}#'\"]|$)",
                                     lambda _m, r=replacement: "/" + r, new_fm, flags=re.M)
@@ -1481,7 +1526,7 @@ AGENTS_MD = """# Vault rules
 
 This folder is an llm-wiki-para knowledge vault and an OKF 0.3 bundle. Use the llm-wiki-para skill to read and write it.
 
-- Notes are written in {language}. File names are lowercase ASCII slugs; the readable name goes in `title`.
+- Notes are written in {language}. Use lowercase ASCII slugs by default. With `filenames: unicode` in `.wiki/kb.yaml`, keep names in their original language.
 - Every note has `type`, `title`, `description`, `status` (draft, stable or deprecated) in its frontmatter.
 - Links are Markdown links from the vault root: `[Title](/resources/notes/slug.md)`, spaces as `%20`. No wikilinks.
 - Keep originals and pasted images in `/assets/`. A source note `resources/notes/<slug>.md` holds the unedited full text after an `Original:` link. Summarize it in one sentence in `description`. Use `kb.py extract --secondary` for additional files and list their Extract notes in `x-kb-files`.

@@ -267,6 +267,91 @@ class TestCheck(KbCase):
         r = self.kb("check", "--vault", "personal", ok=False)
         self.assertIn("superseded_by points at a missing file", r.stdout)
 
+    def test_unicode_filenames_are_per_vault(self):
+        v = self.init()
+        self.write(v, "resources/notes/Python 入门.md", note("Note", "入门", "示例。"))
+        self.write(v, "projects/读书计划/overview.md", note("Project", "读书计划", "阅读。",
+                   "[入门](/resources/notes/Python%20入门.md)"))
+        self.kb("index", "--vault", "personal")
+        self.assertIn("not a lowercase ASCII slug", self.kb("check", "--vault", "personal").stdout)
+        with (v / ".wiki/kb.yaml").open("a", encoding="utf-8") as f:
+            f.write("filenames: unicode\n")
+        self.assertIn("0 error(s), 0 warning(s)", self.kb("check", "--vault", "personal").stdout)
+        self.assertIn("/resources/notes/Python%20入门.md", (v / "resources/notes/index.md").read_text(encoding="utf-8"))
+        self.assertIn("/projects/读书计划/index.md", (v / "projects/index.md").read_text(encoding="utf-8"))
+
+    def test_unicode_asset_in_quoted_frontmatter(self):
+        v = self.init()
+        self.write(v, "assets/照片 (一).png", "png")
+        self.write(v, "areas/sample.md", note("Area", "Sample", "S.",
+                   sources="""[{resource: '/assets/照片 (一).png'}]"""))
+        self.kb("index", "--vault", "personal")
+        self.assertNotIn("unreferenced asset", self.kb("check", "--vault", "personal").stdout)
+
+    def test_invalid_filename_setting(self):
+        v = self.init()
+        self.write(v, ".wiki/kb.yaml", "filenames: typo\n")
+        self.assertIn("filenames must be", self.kb("check", "--vault", "personal", ok=False).stdout)
+
+    def test_decomposed_name_matches_composed_link(self):
+        # macOS can keep "café" decomposed (e + U+0301); a link typed elsewhere is composed.
+        import unicodedata
+        v = self.init()
+        with (v / ".wiki/kb.yaml").open("a", encoding="utf-8") as f:
+            f.write("filenames: unicode\n")
+        self.write(v, "resources/notes/" + unicodedata.normalize("NFD", "café.md"), note("Note", "Café", "C."))
+        self.write(v, "resources/notes/ref.md", note("Note", "Ref", "R.",
+                   "[c](/resources/notes/caf%C3%A9.md) [d](/resources/notes/café.md)"))
+        self.kb("index", "--vault", "personal")
+        out = self.kb("check", "--vault", "personal").stdout
+        self.assertNotIn("broken link", out)
+        self.assertNotIn("café.md: orphan", unicodedata.normalize("NFC", out))
+        self.assertIn("/resources/notes/" + unicodedata.normalize("NFC", "café.md"),
+                      (v / "resources/notes/index.md").read_text(encoding="utf-8"))
+
+    def test_full_width_space_in_link(self):
+        v = self.init()
+        with (v / ".wiki/kb.yaml").open("a", encoding="utf-8") as f:
+            f.write("filenames: unicode\n")
+        self.write(v, "resources/notes/全角\u3000空格.md", note("Note", "全角", "示例。"))
+        self.write(v, "resources/notes/ref.md", note("Note", "Ref", "R.",
+                   "[a](/resources/notes/全角\u3000空格.md) [b](/resources/notes/全角%E3%80%80空格.md)"))
+        self.kb("index", "--vault", "personal")
+        out = self.kb("check", "--vault", "personal").stdout
+        self.assertNotIn("全角\u3000空格.md: orphan", out)
+        self.assertNotIn("broken link", out)
+
+    def test_windows_reserved_and_case_only_names(self):
+        v = self.init()
+        self.write(v, "resources/notes/con.md", note("Note", "Con", "C."))
+        self.write(v, "resources/notes/aux.notes.md", note("Note", "Aux", "A."))
+        self.write(v, "resources/notes/console.md", note("Note", "Console", "Not reserved."))
+        self.write(v, "projects/demo/overview.md", note("Project", "Demo", "D."))
+        self.write(v, "projects/Demo/overview.md", note("Project", "Demo 2", "D."))
+        case_sensitive = sorted(x.name for x in (v / "projects").iterdir() if x.is_dir()) == ["Demo", "demo"]
+        self.kb("index", "--vault", "personal")
+        out = self.kb("check", "--vault", "personal").stdout
+        self.assertIn("resources/notes/con.md: file name is reserved on Windows", out)
+        self.assertIn("resources/notes/aux.notes.md: file name is reserved on Windows", out)
+        self.assertNotIn("console.md: file name is reserved", out)
+        if case_sensitive:  # macOS and Windows keep one folder, so there is nothing to report there
+            self.assertIn("projects/Demo: differs only in case from projects/demo", out)
+
+    @unittest.skipUnless(HAS_GIT, "needs git")
+    def test_unicode_move_preserves_links_and_sources(self):
+        v = self.init()
+        with (v / ".wiki/kb.yaml").open("a", encoding="utf-8") as f:
+            f.write("filenames: unicode\n")
+        self.write(v, "resources/notes/指南 (旧).md", note("Note", "指南", "示例。"))
+        target = "/resources/notes/指南%20%28旧%29.md"
+        ref = self.write(v, "resources/notes/ref.md", note("Note", "Ref", "R.",
+                         f"[link]({target}#章节)", sources=f'[{{id: ref, resource: "{target}"}}]'))
+        self.kb("mv", "resources/notes/指南 (旧).md", "resources/notes/新 指南.md", "--vault", "personal")
+        text = ref.read_text(encoding="utf-8")
+        self.assertIn("[link](/resources/notes/新%20指南.md#章节)", text)
+        self.assertIn('resource: "/resources/notes/新%20指南.md"', text)
+        self.kb("check", "--vault", "personal", "--staged")
+
     def test_spaces_and_angle_brackets(self):
         v = self.init()
         self.write(v, "resources/notes/My Note.md", note("Note", "My", "Spaced name."))
