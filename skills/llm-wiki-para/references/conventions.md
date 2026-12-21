@@ -26,25 +26,17 @@ Run `kb.py index` at the vault root. A folder gets an `index.md` and a row in it
 
 Each index lists only **direct children**. The root index always keeps the bundle’s OKF header, including `okf_version`, `title`, `description`, `license` and any other fields. Lower indexes have no frontmatter (OKF §8.1, E004).
 
+Every index body is a single bullet list without headings or generator comments. Put eligible subfolders first in name order, then all direct typed notes in ascending filename order after Unicode NFC normalization. This includes daily notes, maps and extracts. Use the filename without its final `.md` as the link label and follow it with the note’s one-sentence `description`. Keep titles, types and status labels out of the listing.
+
 For example, `projects/study/index.md` can contain these entries.
 
 ```markdown
-## Folders
-
 - [notes/](/projects/study/notes/index.md) - Measurements and plans for the study.
-
-## MOC
-
-- [Study topics](/projects/study/moc.md) - Questions and evidence grouped by subject.
-
-## Project
-
-- [Study plan](/projects/study/overview.md) - Goals and current progress.
+- [moc](/projects/study/moc.md) - Questions and evidence grouped by subject.
+- [overview](/projects/study/overview.md) - Goals and current progress.
 ```
 
-The report `projects/study/notes/trial.md` appears only in `projects/study/notes/index.md`. Each note supplies its own display title and one-sentence `description`.
-
-Start with `## Folders` when there are child folders, sorted by name. Otherwise start with the first type heading, such as `## Project`. Group notes by type and sort by filename, with daily notes newest first. A collection’s `notes/index.md` follows its [map](#maps) in topic order. Maps start with a `##` topic and use deeper headings for subtopics. Omit the H1 and generator comment from both maps and indexes.
+The report `projects/study/notes/trial.md` appears only in `projects/study/notes/index.md`. An extract named `trial.pdf.md` has the link label `trial.pdf`.
 
 ### Describe a folder in its parent
 
@@ -61,7 +53,7 @@ The only text to edit in a generated listing is the sentence after ` - ` on a **
 
 The [folder rule in issue #6](https://github.com/t04dJ14n9/llm-wiki-para/issues/6) also applies when upgrading from [PR #5](https://github.com/t04dJ14n9/llm-wiki-para/pull/5) or an earlier layout with indexes in empty folders.
 
-1. Keep any root introduction in `README.md`. Move handwritten material out of lower indexes and keep a copy until reviewed. Redirect links to former catalog headings or retiring indexes to a surviving index or map topic.
+1. Keep any root introduction in `README.md`. Move handwritten material out of lower indexes and keep a copy until reviewed. Redirect links to former index headings or retiring indexes to the relevant file or map topic.
 2. Run `kb.py index --check` and review the planned additions, changes and removals. Then run `kb.py index`. It rebuilds the root listing, restores intermediate indexes leading to typed notes and reuses existing folder descriptions.
 3. Run `kb.py check` and fill in any missing folder descriptions in their parents. Review the changes, then run `kb.py index --check` and `kb.py check --okf`. Search across folders with `kb.py find <words>` for filenames, titles and descriptions or `rg` for text.
 
@@ -123,7 +115,7 @@ Link each supporting note from its map. Start a list item with the note link and
 
 `kb.py check` warns when a section exceeds **20 direct entries**. Set `moc_group_limit: 30` in `.wiki/kb.yaml` to allow 30. Only a list item starting with a link into the sibling `notes/` counts. Links in descriptions, fenced examples and child sections do not count toward the parent. Each child has its own limit. Split an oversized section into named subtopics and keep each entry with the subject it explains. The checker reports a heading and count and leaves the editorial choice to you.
 
-`kb.py index` builds `notes/index.md` from the map’s subject and entry order. When a note appears more than once, its first subject wins. Unlisted extracts appear under `Extract` and other unlisted notes under `Unmapped`. A deprecated note follows its named replacement if mapped and otherwise appears under `Deprecated`. Keep every note’s OKF type intact.
+Keep topic headings and reading order in `moc.md`. A note may appear under several topics. Its folder index lists it once in filename order, even if it has no map entry.
 
 When consolidating older maps, preserve descriptions, related links, open questions and source citations. Redirect incoming links to the appropriate heading. Confirm every destination before retiring the old files. `init` adds missing files and leaves existing maps alone.
 

@@ -661,38 +661,6 @@ def map_limit(settings: dict, rep: Report) -> int:
     return int(raw)
 
 
-def index_groups(directory: str, items: list[Note], notes: dict[str, Note]):
-    """Preserve the map's outline and entry order. Each note gets one index entry."""
-    groups: dict[tuple[str, ...], list[Note]] = {}
-    mapped = re.fullmatch(r"(resources|(?:projects|archives)/.+)/notes", directory)
-    if not mapped:
-        for n in items:
-            groups.setdefault((n.type,), []).append(n)
-        if ("Daily",) in groups:
-            groups[("Daily",)].reverse()
-        return sorted(groups.items())
-
-    remaining = {nfc(n.rel): n for n in items}
-    topics = {}
-    m = notes.get(nfc(mapped[1]) + "/moc.md")
-    if m and m.type == "MOC" and not m.is_extract:
-        for _, path, target in map_entries(m):
-            if path and target in remaining:
-                groups.setdefault(path, []).append(remaining.pop(target))
-                topics[target] = path
-
-    # Keep a retired note beside its successor without making the map cite it.
-    for n in remaining.values():
-        if n.meta.get("status") == "deprecated":
-            replacement = resolve_target(n.vault, n.rel, str(n.meta.get("superseded_by") or ""))
-            groups.setdefault(topics.get(replacement, ("Deprecated",)), []).append(n)
-    for n in remaining.values():
-        if n.meta.get("status") != "deprecated":
-            group = "Extract" if n.type == "Extract" else "Unmapped"
-            groups.setdefault((group,), []).append(n)
-    return groups.items()
-
-
 FOLDER_TODO = "TODO: describe this folder."
 
 
@@ -725,32 +693,18 @@ def note_description(note: Note) -> str:
     return re.sub(r"(?<!\S)(?:https?://|www\.)[^\s<>`]+(?<![.,;:!?])", r"`\g<0>`", note.description)
 
 
-def index_body(vault: Path, d: Path, notes_by_rel: dict[str, Note], subdirs: list[Path],
-               children: list[Note], descriptions: dict[str, str]) -> str:
-    """All levels share a listing format. Only the root adds bundle frontmatter."""
-    lines: list[str] = []
-    if subdirs:
-        lines += ["## Folders", ""]
-        for sd in subdirs:
-            target = nfc(sd.relative_to(vault).as_posix()) + "/index.md"
-            desc = descriptions.get(target) or FOLDER_TODO
-            lines.append(f"- [{escape_text(nfc(sd.name) + '/')}]({link_path(target)}) - {desc}")
-        lines.append("")
-    directory = d.relative_to(vault).as_posix()
-    children.sort(key=lambda n: nfc(n.path.name))
-    previous: tuple[str, ...] = ()
-    for path, items in index_groups(directory, children, notes_by_rel):
-        for depth, label in enumerate(path):
-            if previous[:depth + 1] != path[:depth + 1]:
-                lines += ["#" * (depth + 2) + " " + label, ""]
-        previous = path
-        for n in items:
-            flag = " (deprecated)" if n.meta.get("status") == "deprecated" else ""
-            desc = f" - {note_description(n)}" if n.description else ""
-            title = escape_text(" ".join(n.title.splitlines()))
-            lines.append(f"- [{title}]({link_path(n.rel)}){flag}{desc}")
-        lines.append("")
-    return ("\n".join(lines).rstrip("\n") if lines else "Nothing here yet.") + "\n"
+def index_body(vault: Path, subdirs: list[Path], children: list[Note], descriptions: dict[str, str]) -> str:
+    """A flat directory listing, independent of map topics and display titles."""
+    lines = []
+    for folder in subdirs:
+        target = nfc(folder.relative_to(vault).as_posix()) + "/index.md"
+        desc = descriptions.get(target) or FOLDER_TODO
+        lines.append(f"- [{escape_text(nfc(folder.name) + '/')}]({link_path(target)}) - {desc}")
+    for note in sorted(children, key=lambda item: nfc(item.path.name)):
+        label = escape_text(nfc(note.path.stem))
+        desc = f" - {note_description(note)}" if note.description else ""
+        lines.append(f"- [{label}]({link_path(note.rel)}){desc}")
+    return "".join(line + "\n" for line in lines)
 
 
 def root_index_error(root: Note | None) -> str | None:
@@ -773,10 +727,10 @@ def is_generated_index(note: Note) -> bool:
     text = note.text.removeprefix("\ufeff")
     if text.startswith(OLD_INDEX_MARKER) or text.strip() == "Nothing here yet.":
         return True
-    if not text.startswith("## "):
+    if not text.startswith(("- [", "## ")):
         return False
-    # A listing consists entirely of headings and links to the folder's
-    # own notes or immediate subfolder indexes. Targets may since have moved.
+    # Accept old sectioned listings for one-step regeneration. Protect prose
+    # and links that do not point to a direct child of this folder.
     prefix = nfc(note.rel.removesuffix("index.md"))
     has_entries = False
     for line in text.splitlines():
@@ -841,8 +795,6 @@ def staged_index_dirs(vault: Path) -> set[Path]:
             continue
         # Include both sides of a move. The plan writes only changed listings.
         affected.update(vault / parent for parent in p.parents)
-        if p.name == "moc.md":
-            affected.add(vault / p.parent / "notes")
     return affected
 
 
@@ -850,7 +802,6 @@ def plan_indexes(vault: Path, notes: list[Note] | None = None, tracked: set[str]
                  *, descriptions: dict[str, str] | None = None, scope: set[Path] | None = None) -> dict[Path, str | None]:
     """Index typed notes and their ancestors. None retires a previously generated listing."""
     notes = notes if notes is not None else load_notes(vault)
-    by_rel = {nfc(n.rel): n for n in notes}
     if descriptions is None:
         descriptions = read_folder_descriptions(notes)
     dirs = {vault}
@@ -892,11 +843,11 @@ def plan_indexes(vault: Path, notes: list[Note] | None = None, tracked: set[str]
         elif d not in dirs:
             changes[path] = None
             continue
-        new = index_body(vault, d, by_rel, subdirs.get(d, []), children.get(d, []), descriptions)
+        new = index_body(vault, subdirs.get(d, []), children.get(d, []), descriptions)
         if d == vault and current:
             # Keep the original OKF header, including comments, BOM and line endings.
             header = current.text.removesuffix(current.body).rstrip("\n")
-            new = header + "\n\n" + new
+            new = header + ("\n\n" + new if new else "\n")
         if not current or new.replace("\r\n", "\n") != current.text.replace("\r\n", "\n"):
             changes[path] = new
     return changes
@@ -1449,9 +1400,6 @@ def check_vault(vault: Path, *, only: set[str] | None = None, fix: bool = False)
     if fix:
         if fixed_files:
             out(f"fixed links in {fixed_files} file(s)")
-            # A corrected link can change how a map groups its notes.
-            for p, t in plan_indexes(vault).items():
-                apply_index(vault, p, t)
     else:
         for p in plan_indexes(vault, notes, tracked if staged else None, scope=scope):
             rep.err(p.relative_to(vault).as_posix(), "index is stale (run kb.py index)")
@@ -2087,7 +2035,7 @@ This folder is an llm-wiki-para knowledge vault and an OKF 0.3 bundle. Use the l
 - Project logs are append-only. Add new tasks, decisions and facts last. Preserve existing entries in full.
 - Knowledge stays in `resources/` for life; finished projects and areas move to `archives/<slug>` with `kb.py mv`.
 - `kb.py index` lists direct typed notes (including extracts) and subfolders that contain a typed note at any depth. Skip `assets/`, `inbox/`, dot paths and symlinks. Only the root index has OKF frontmatter. Fill each folder placeholder in its parent’s index. Use `kb.py mv` to keep the sentence on moves.
-- Maps and listings start at `##`. Keep the nested topic headings in maps. Omit the repeated H1 and generator comment.
+- Keep indexes flat. List folder links first, then linked filenames without the final `.md` and their descriptions in filename order. Only maps use `##` topics and nested headings. Omit repeated H1s and generator comments.
 - Save with one Git commit per change: `<verb>(<scope>): <what changed>`, verbs ingest, note, decide, fact, task, link, archive, fix. Never push unless asked.
 """
 

@@ -9,7 +9,7 @@ projects/<slug>/
   facts.md        type: Facts. What the project found out
   moc.md          type: MOC. Topics and subtopics
   notes/          project-specific reports, sources and notes
-    index.md      direct notes in map order, including typed extracts
+    index.md      direct notes and typed extracts in filename order
 ```
 
 Run `kb.py index` after creating a project. Describe `projects/` in the root index if it has just appeared and describe the project in `projects/index.md`. The first typed supporting note adds a `notes/` row to `projects/<slug>/index.md`. Fill in its description there. Editing the overview’s description updates only its own row.
