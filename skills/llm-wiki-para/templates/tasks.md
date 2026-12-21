@@ -1,11 +1,11 @@
 ---
 type: Tasks
 title: "{{project}} · Tasks"
-description: "{{task and milestone log for the project, in one sentence}}"
+description: "{{append-only task and milestone log for the project, in one sentence}}"
 status: draft
 generated: {by: "{{agent}}", at: "{{now}}"}
 ---
-Newest first.
+Append-only log. Add new entries last in ascending number order. Leave previous entries intact.
 
 ## Entries
 

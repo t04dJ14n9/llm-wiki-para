@@ -1,11 +1,11 @@
 ---
 type: Decisions
 title: "{{project}} · Decisions"
-description: "{{what this project has decided, in one sentence}}"
+description: "{{append-only record of decisions, in one sentence}}"
 status: draft
 generated: {by: "{{agent}}", at: "{{now}}"}
 ---
-Newest first. Each title starts with its number (cite it as decision-N); the line under it is: date · status · decided by.
+Append-only log. Add new entries last in ascending number order. Leave previous entries intact. Each title starts with its number (cite it as decision-N); the line under it is: date · status · decided by.
 
 ## Entries
 

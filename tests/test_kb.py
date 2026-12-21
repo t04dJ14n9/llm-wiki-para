@@ -217,6 +217,114 @@ class TestInit(KbCase):
         self.assertIn("/resources/notes/b.md", (v / "resources/notes/index.md").read_text(encoding="utf-8"))
 
 
+class TestFilenameTitles(KbCase):
+    def configured(self):
+        v = self.init()
+        with (v / ".wiki/kb.yaml").open("a", encoding="utf-8") as f:
+            f.write("filenames: unicode\ntitles: filename\n")
+        return v
+
+    def test_title_rule_is_opt_in_and_exact(self):
+        v = self.init()
+        self.write(v, "areas/alpha.md", note("Area", "Alpha", "A."))
+        self.kb("index", "--vault", "personal")
+        self.kb("check", "--vault", "personal")
+        self.write(v, ".wiki/kb.yaml", "titles: filename\n")
+        self.assertIn("title must match", self.kb("check", "--vault", "personal", ok=False).stdout)
+
+    def test_fix_preserves_body_and_ignores_inbox_and_tooling(self):
+        v = self.configured()
+        p = self.write(v, "resources/notes/中文 资料.v2.md", "")
+        raw = b"Original: sample\r\n\r\ntitle: untouched\r\n---\r\n"
+        p.write_bytes(b"---\r\ntype: Article\r\ntitle: Old\r\ndescription: A.\r\n"
+                      b"status: draft\r\nx-kb-extractor: clip\r\n---\r\n" + raw)
+        drops = [self.write(v, rel, note("Note", "Original", "Skip.")) for rel in
+                 ("inbox/drop.md", "README.md", "assets/clip.md")]
+        root = (v / "index.md").read_text(encoding="utf-8").split("---")[1]
+        self.kb("check", "--fix", "--vault", "personal")
+        self.assertTrue(p.read_bytes().endswith(raw))
+        self.assertIn('title: "中文 资料.v2"', p.read_text(encoding="utf-8"))
+        self.assertTrue(all("title: Original" in x.read_text(encoding="utf-8") for x in drops))
+        self.assertEqual(root, (v / "index.md").read_text(encoding="utf-8").split("---")[1])
+        self.assertNotIn("updated metadata", self.kb("check", "--fix", "--vault", "personal").stdout)
+        self.kb("check", "--vault", "personal")
+
+    def test_fix_missing_title_and_area(self):
+        v = self.configured()
+        self.write(v, "areas/主题.md", note("Area", "Old", "A."))
+        p = self.write(v, "projects/示例/overview.md",
+                       note("Project", "Example", "P.", x_kb_area="Old").replace("title: Example\n", ""))
+        self.kb("check", "--fix", "--vault", "personal")
+        self.assertIn('title: "overview"', p.read_text(encoding="utf-8"))
+        self.assertIn('x-kb-area: "主题"', p.read_text(encoding="utf-8"))
+        self.assertIn("[overview]", (p.parent / "index.md").read_text(encoding="utf-8"))
+        self.kb("check", "--vault", "personal")
+
+    @unittest.skipUnless(HAS_GIT, "needs git")
+    def test_staged_title_and_rename(self):
+        v = self.configured()
+        p = self.write(v, "areas/主题.md", note("Area", "Wrong", "A."))
+        self.git(v, "add", "--", "areas/主题.md")
+        p.write_text(note("Area", "主题", "A."), encoding="utf-8")
+        result = self.kb("check", "--staged", "--vault", "personal", ok=False)
+        self.assertIn("title must match", result.stdout)
+        self.git(v, "add", "--", "areas/主题.md")
+        project = self.write(v, "projects/a/tasks.md", note("Tasks", "tasks", "T.", x_kb_area="主题"))
+        self.kb("mv", "areas/主题.md", "areas/新主题.md", "--vault", "personal")
+        self.assertIn('title: "新主题"', (v / "areas/新主题.md").read_text(encoding="utf-8"))
+        self.assertIn('x-kb-area: "新主题"', project.read_text(encoding="utf-8"))
+        self.kb("check", "--vault", "personal")
+
+    def test_extract_uses_destination_stem(self):
+        v = self.configured()
+        self.write(v, "assets/示例.pdf", "fake")
+        text = self.write(self.tmp, "paper.txt", "Body")
+        args = ["extract", "/assets/示例.pdf", "--text", str(text), "--vault", "personal"]
+        self.kb(*args, "--title", "Other", ok=False)
+        self.kb(*args)
+        self.kb(*args, "--secondary")
+        for stem in ("示例", "示例.pdf"):
+            p = v / "resources/notes" / (stem + ".md")
+            self.assertIn(f'title: "{stem}"', p.read_text(encoding="utf-8"))
+
+
+class TestProjectLogOrder(KbCase):
+    def test_ascending_logs_and_fenced_examples(self):
+        v = self.init()
+        body = "## 条目\n\n### 1 First\n\n~~~md\n### 9 Example\n~~~\n\n### 3 Last\n"
+        for name in ("tasks", "facts", "decisions"):
+            self.write(v, f"archives/a/{name}.md", note(name.title(), name, "Log.", body))
+        self.kb("index", "--vault", "personal")
+        self.kb("check", "--vault", "personal")
+        for name in ("tasks", "facts", "decisions"):
+            self.write(v, f"archives/a/{name}.md", note(name.title(), name, "Log.", "### 3 Last\n\n### 1 First"))
+        self.assertEqual(self.kb("check", "--vault", "personal", ok=False).stdout.count("ascending number"), 3)
+
+    @unittest.skipUnless(HAS_GIT, "needs git")
+    def test_staged_migration_append_and_insert(self):
+        v = self.init()
+        path = "projects/p/tasks.md"
+
+        def stage(entries):
+            self.write(v, path, note("Tasks", "Tasks", "Log.", entries))
+            self.git(v, "add", "--", path)
+            self.kb("index", "--staged", "--vault", "personal")
+
+        stage("### 3 Last\n\n### 1 First")
+        self.git(v, "commit", "-qm", "Legacy log", "--no-verify")
+        stage("### 1 First\n\n### 3 Last\n\n### 4 Added")
+        self.kb("check", "--staged", "--vault", "personal")
+        for changed in ("### 1 First", "### 1 First\n\nedited\n\n### 3 Last", "### 1 First\n\n### 4 Last"):
+            stage(changed)
+            self.assertIn("append-only", self.kb("check", "--staged", "--vault", "personal", ok=False).stdout)
+        stage("### 1 First\n\n### 2 Inserted\n\n### 3 Last")
+        self.assertIn("append new entries last", self.kb("check", "--staged", "--vault", "personal", ok=False).stdout)
+        stage("### 1 First\n\n### 3 Last\n\n### 3 Reused")
+        self.assertIn("greater than 3", self.kb("check", "--staged", "--vault", "personal", ok=False).stdout)
+        self.git(v, "rm", "-f", "--", path)
+        self.assertIn("append-only", self.kb("check", "--staged", "--vault", "personal", ok=False).stdout)
+
+
 class TestCheck(KbCase):
     def test_reports_and_fixes(self):
         v = self.init()

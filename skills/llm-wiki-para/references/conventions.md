@@ -26,7 +26,7 @@ Every folder except `assets/` and `inbox/` has a generated `index.md`. Maps and 
 | Key | Value |
 | --- | --- |
 | `type` | Note, MOC, Project, Area, Paper, Book, Article, Talk, Repository, Daily, Report, Tasks, Decisions, Facts, Extract |
-| `title` | readable name, any language |
+| `title` | readable name by default, exact filename without the final `.md` when `titles: filename` is set |
 | `description` | one sentence; index lines, maps and `kb.py find` show it |
 | `status` | draft, stable or deprecated (old seed-to-evergreen scales go in `x-kb-maturity`) |
 | `superseded_by` | `/path/to/newer.md` when deprecated |
