@@ -93,6 +93,21 @@ python3 <llm-wiki-para skill>/scripts/kb.py init work --lang zh-CN --repo-hosts 
 
 or `/llm-wiki-para:init personal` in Claude Code. Init never overwrites: on an existing folder it only adds what is missing, and running it twice changes nothing. It creates the folders, the OKF root `index.md`, `AGENTS.md`, `.wiki/kb.yaml`, LFS rules (every file in `/assets/`), llm-wiki-para's keys in `.obsidian/app.json` and `.vscode/settings.json` (fold each folder's notes under its `index.md`, keep `/assets/`, `archives/` and tool folders out of search), the Web Clipper template in `.wiki/clipper/`, a `.markdownlint-cli2.jsonc` for markdownlint-cli2, folder indexes, a pre-commit hook and one commit.
 
+## Note names
+
+Two independent options in `.wiki/kb.yaml` let a vault preserve native filenames and use them as titles.
+
+```yaml
+filenames: unicode
+titles: filename
+```
+
+For example, `Python 入门.md` gets `title: "Python 入门"`. Run `kb.py check` to see mismatches and `kb.py check --fix` to update titles and indexes. The [naming rules](skills/llm-wiki-para/references/init.md#file-names) also cover renaming and extraction. Existing vaults default to ASCII slugs and independent display titles.
+
+## Project history
+
+Task, decision and fact logs are append-only. Add each new entry last and cite the earlier entry for a correction or completion. `kb.py check` checks their order and compares existing entries with Git history. The pre-commit hook checks the staged version. See [project logs](skills/llm-wiki-para/references/projects.md#append-only-logs).
+
 ## The script
 
 ```text

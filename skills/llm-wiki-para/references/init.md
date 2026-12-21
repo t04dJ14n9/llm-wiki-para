@@ -17,6 +17,10 @@ What init creates: folders (inbox, assets, projects, areas, resources/mocs, arch
 
 Set `filenames: unicode` in `.wiki/kb.yaml` to keep native names such as `projects/读书计划/overview.md` and `resources/notes/Python 入门.md`. This is independent of the writing language. The default is `ascii`. Changing the setting leaves existing files in place. Use `kb.py mv` for renames. `kb.py check` warns about characters and names Windows forbids (`CON`, `NUL`, `COM1` and the like, with any extension) and about names that differ only in case. It compares names in Unicode NFC, so a file that macOS stored decomposed still matches a link typed elsewhere, and generated links use NFC. A full-width space can stay raw in a link; write an ASCII space as `%20`. Keep reserved names such as `index.md` and project logs in their standard form.
 
+Set `titles: filename` independently to require exact, case-sensitive matches between a note’s frontmatter title and its filename without the final `.md`. For example, `Python 入门.md` has `title: "Python 入门"`, `overview.md` has `title: "overview"` and `guide.pdf.md` has `title: "guide.pdf"`. The default is `free`.
+
+Run `kb.py check` to preview mismatches. `kb.py check --fix` updates titles, area references and indexes. It leaves the bundle title, tooling, inbox, assets and captured bodies alone. `kb.py mv` keeps titles in sync on rename. Omit `--title` during extraction so the script derives it from the destination.
+
 ## VS Code settings
 
 Init merges these keys into `.vscode/settings.json` and leaves any value already there alone. A file with comments is not touched at all; add the keys by hand.

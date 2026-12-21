@@ -6,7 +6,7 @@ easy to get wrong by hand:
 
   init   start a vault, or add what an existing one lacks (never overwrites)
   find   list vaults, search notes, look up a duplicate by key or file hash
-  check  frontmatter, reserved files, links, orphan notes and assets, assets outside LFS, stale indexes
+  check  append-only project logs, frontmatter, reserved files, links, orphan notes and assets, assets outside LFS, stale indexes
   extract  an asset's full text as a source note in resources/notes
   index  regenerate each folder's index.md from the notes' descriptions
   mv     move or rename a note or folder and rewrite every link to it
@@ -313,6 +313,15 @@ def parse_frontmatter(fm: str) -> dict:
             data[key] = _scalar(raw)
         i = j if block else i + 1
     return data
+
+
+def set_scalar(fm: str, key: str, value: str) -> str:
+    """Replace a parsed top-level scalar without reserializing other fields."""
+    line = f"{key}: {json.dumps(value, ensure_ascii=False)}"
+    newline = "\r\n" if "\r\n" in fm else "\n"
+    pattern = rf"^{re.escape(key)}[ \t]*:[^\r\n]*(?:\r?\n[ \t]+[^\r\n]*)*"
+    updated, count = re.subn(pattern, lambda _: line, fm, count=1, flags=re.M)
+    return updated if count else line + newline + fm
 
 
 class Note:
@@ -806,6 +815,103 @@ def assets_without_lfs(vault: Path, rels: list[str]) -> list[str]:
     return [p for p in rels if values.get(p) != "lfs"]
 
 
+PROJECT_LOGS = {"tasks.md": "Tasks", "decisions.md": "Decisions", "facts.md": "Facts"}
+# Legacy subdivisions (8a, 8b-2) stay with their original number.
+ENTRY_HEADING = re.compile(r"^###[ \t]+([0-9]+)(?:[a-z](?:-[0-9]+[a-z]?)?)?[ \t]+\S.*$", re.M)
+
+
+def project_entries(body: str) -> list[tuple[int, str]]:
+    """Numbered entry blocks, excluding the preamble and trailing footnote definitions."""
+    spans = code_mask(body)
+    headings = [m for m in ENTRY_HEADING.finditer(body) if not in_spans(m.start(), spans)]
+    if not headings:
+        return []
+    end = next((m.start() for m in re.finditer(r"^\[\^[^\]\n]+\]:", body, re.M)
+                if m.start() > headings[-1].start() and not in_spans(m.start(), spans)), len(body))
+    stops = [m.start() for m in headings[1:]] + [end]
+    return [(int(m[1]), body[m.start():stop].rstrip("\n")) for m, stop in zip(headings, stops)]
+
+
+def project_log_paths(vault: Path, staged: bool) -> dict[str, str]:
+    """Changed, renamed and deleted logs, keyed by their current path."""
+    if not in_git(vault):
+        return {}
+    args = ["diff", "--name-status", "-z", "--find-renames", "--diff-filter=DMRT"]
+    if staged:
+        args.append("--cached")
+    changes = git(vault, *args, "HEAD", "--", "projects", "archives")
+    if changes.returncode:  # unborn HEAD in a new vault
+        return {}
+    fields = iter(changes.stdout.rstrip("\0").split("\0"))
+    paths = {}
+    for status in fields:
+        if status:
+            old = next(fields)
+            new = next(fields) if status.startswith("R") else old
+            if Path(old).name in PROJECT_LOGS:
+                paths[new] = old
+    return paths
+
+
+def check_entry_order(n: Note, rep: Report, prior_path: str | None) -> None:
+    """Require append-only project history, including when checking the staged snapshot."""
+    entries = project_entries(n.body)
+    if any(a[0] > b[0] for a, b in zip(entries, entries[1:])):
+        rep.err(n.rel, "put project entries in ascending number order and append new entries last")
+        return
+    if not prior_path:
+        return
+    prior = git(n.vault, "show", "HEAD:" + prior_path)
+    if prior.returncode:
+        rep.err(n.rel, "cannot read the committed project log")
+        return
+    old = Note(n.vault, n.path, prior.stdout)
+    if old.type != n.type:
+        return
+    # Permit a one-time stable sort of intact blocks in a legacy newest-first log.
+    previous = sorted(project_entries(old.body), key=lambda entry: entry[0])
+    if entries[:len(previous)] != previous:
+        rep.err(n.rel, "project log is append-only: keep existing entries intact and append new entries last")
+        return
+    highest = previous[-1][0] if previous else 0
+    for number, _ in entries[len(previous):]:
+        if number <= highest:
+            rep.err(n.rel, f"append a new entry with a number greater than {highest}")
+            return
+        highest = number
+
+
+def title_matches(n: Note) -> bool:
+    title = n.meta.get("title")
+    return isinstance(title, str) and nfc(title) == nfc(n.path.stem)
+
+
+def fix_filename_titles(notes: list[Note]) -> None:
+    """Update titles and references to renamed areas, preserving captured bytes."""
+    eligible = [n for n in notes if n.type and not n.error and n.path.name not in RESERVED
+                and n.rel not in ROOT_TOOLING and not n.rel.startswith(("inbox/", ASSETS + "/"))]
+    areas = {n.title: n.path.stem for n in eligible if n.type == "Area" and n.title != n.path.stem}
+    for n in eligible:
+        area = n.meta.get("x-kb-area")
+        new_area = areas.get(area) if isinstance(area, str) else None
+        if title_matches(n) and not new_area:
+            continue
+        # Note.text uses universal newlines. Splice the original bytes so CRLF
+        # in a source's full text survives a frontmatter-only correction.
+        data = n.path.read_bytes()
+        start = data.index(b"\n") + 1
+        end = re.search(rb"^(?:---|\.\.\.)[ \t]*\r?$", data[start:], re.M)
+        if end is None:
+            continue
+        fm = data[start:start + end.start()].decode("utf-8")
+        if not title_matches(n):
+            fm = set_scalar(fm, "title", nfc(n.path.stem))
+        if new_area:
+            fm = set_scalar(fm, "x-kb-area", new_area)
+        n.path.write_bytes(data[:start] + fm.encode("utf-8") + data[start + end.start():])
+        out(f"updated metadata in {n.rel}")
+
+
 def check_vault(vault: Path, *, only: set[str] | None = None, fix: bool = False) -> Report:
     rep = Report()
     staged = only is not None and in_git(vault)
@@ -829,11 +935,26 @@ def check_vault(vault: Path, *, only: set[str] | None = None, fix: bool = False)
     filenames = settings.get("filenames", "ascii")
     if filenames not in ("ascii", "unicode"):
         rep.err(".wiki/kb.yaml", "filenames must be ascii or unicode")
+    titles = settings.get("titles", "free")
+    if titles not in ("free", "filename"):
+        rep.err(".wiki/kb.yaml", "titles must be free or filename")
+    if titles == "filename" and fix:
+        fix_filename_titles(notes)
+        notes = load_notes(vault)
     area_titles = {str(n.meta.get("title")) for n in notes
                    if n.type == "Area" and n.rel.split("/")[0] in ("areas", "archives")}
     by_rel = {nfc(n.rel): n for n in notes}
     inbound: dict[str, set[str]] = {}
     fixed_files = 0
+    log_paths = project_log_paths(vault, staged)
+    for current, prior in log_paths.items():
+        log = by_rel.get(nfc(current))
+        if not log or log.type != PROJECT_LOGS[Path(prior).name] or log.is_extract or log.path.name != Path(prior).name:
+            previous = git(vault, "show", "HEAD:" + prior)
+            if previous.returncode == 0:
+                old = Note(vault, vault / prior, previous.stdout)
+                if old.type == PROJECT_LOGS[Path(prior).name] and project_entries(old.body):
+                    rep.err(prior, "project log is append-only: keep the log and its type")
 
     def reported(rel: str) -> bool:
         return only is None or rel in only
@@ -879,9 +1000,16 @@ def check_vault(vault: Path, *, only: set[str] | None = None, fix: bool = False)
                 if n.type is None:
                     rep.warn(rel, "no type, so OKF skips it (add type, or move it to inbox/)")
                 else:
+                    if titles == "filename" and not title_matches(n):
+                        rep.err(rel, f"title must match the filename without .md: {n.path.stem!r} (run kb.py check --fix)")
                     for key in ("title", "description", "status"):
+                        if key == "title" and titles == "filename":
+                            continue
                         if not n.meta.get(key):
                             rep.warn(rel, f"missing {key}")
+                if (top in ("projects", "archives") and n.type and PROJECT_LOGS.get(name) == n.type
+                        and not n.is_extract):
+                    check_entry_order(n, rep, log_paths.get(n.rel))
                 st = n.meta.get("status")
                 if st and str(st) not in STATUSES:
                     rep.err(rel, f"status {st!r} is not draft, stable or deprecated (move maturity to x-kb-maturity)")
@@ -1102,6 +1230,9 @@ def cmd_extract(args) -> int:
     dest = vault / dest_rel
     if dest.exists() and not args.force:
         raise SystemExit(f"kb: {dest_rel} exists (use --force to rebuild it)")
+    match_title = vault_settings(vault).get("titles") == "filename"
+    if match_title and args.title is not None and nfc(args.title) != nfc(dest.stem):
+        raise SystemExit(f"llm-wiki-para: --title must match the filename without .md: {dest.stem!r}")
     if args.text:
         text, tool = Path(args.text).read_text(encoding="utf-8"), args.extractor or "provided text"
     else:
@@ -1130,6 +1261,8 @@ def cmd_extract(args) -> int:
         title += " (full text)"
         description = f"Full text of {name}, extracted by {tool}; never edited by hand."
         status = "stable"
+    if match_title:
+        title = nfc(dest.stem)
     digest = sha256_file(src)
     now = time.strftime("%Y-%m-%dT%H:%M:%S%z")
     now = now[:-2] + ":" + now[-2:]
@@ -1300,6 +1433,10 @@ def cmd_mv(args) -> int:
 
     # Read links before anything moves, so relative links resolve from the old place.
     notes = load_notes(vault)
+    match_titles = vault_settings(vault).get("titles") == "filename"
+    moved_areas = {n.title: Path(target).stem for n in notes
+                   if match_titles and n.type == "Area" and (target := remap(n.rel))
+                   and n.path.stem != Path(target).stem}
     rewrites: dict[str, str] = {}
     skipped: list[str] = []
     for n in notes:
@@ -1340,6 +1477,12 @@ def cmd_mv(args) -> int:
                 for spelled, replacement in spellings.items():
                     new_fm = re.sub(r"(?<![\w/])/" + re.escape(spelled) + r"(?=[/\s,\]\)}#'\"]|$)",
                                     lambda _m, r=replacement: "/" + r, new_fm, flags=re.M)
+            if (match_titles and n.type and n.path.stem != Path(new_rel_of_note).stem
+                    and not new_rel_of_note.startswith(("inbox/", ASSETS + "/"))):
+                new_fm = set_scalar(new_fm, "title", nfc(Path(new_rel_of_note).stem))
+            area = n.meta.get("x-kb-area")
+            if isinstance(area, str) and area in moved_areas and not n.rel.startswith(("inbox/", ASSETS + "/")):
+                new_fm = set_scalar(new_fm, "x-kb-area", moved_areas[area])
             if new_fm != fm:
                 start = text.index(fm)
                 edits.append((start, start + len(fm), new_fm))
@@ -1526,11 +1669,12 @@ AGENTS_MD = """# Vault rules
 
 This folder is an llm-wiki-para knowledge vault and an OKF 0.3 bundle. Use the llm-wiki-para skill to read and write it.
 
-- Notes are written in {language}. Use lowercase ASCII slugs by default. With `filenames: unicode` in `.wiki/kb.yaml`, keep names in their original language.
+- Notes are written in {language}. Use lowercase ASCII slugs by default. With `filenames: unicode` in `.wiki/kb.yaml`, keep names in their original language. With `titles: filename`, set each note’s `title` to its file name without `.md`.
 - Every note has `type`, `title`, `description`, `status` (draft, stable or deprecated) in its frontmatter.
 - Links are Markdown links from the vault root: `[Title](/resources/notes/slug.md)`, spaces as `%20`. No wikilinks.
 - Keep originals and pasted images in `/assets/`. A source note `resources/notes/<slug>.md` holds the unedited full text after an `Original:` link. Summarize it in one sentence in `description`. Use `kb.py extract --secondary` for additional files and list their Extract notes in `x-kb-files`.
 - Put analysis, takeaways and recall questions in concept notes that link the source note and cite pages or timestamps.
+- Project logs are append-only. Add new tasks, decisions and facts last. Preserve existing entries in full.
 - Knowledge stays in `resources/` for life; finished projects and areas move to `archives/<slug>` with `kb.py mv`.
 - `index.md` files are generated by `kb.py index`; never edit them by hand.
 - Save with one Git commit per change: `<verb>(<scope>): <what changed>`, verbs ingest, note, decide, fact, task, link, archive, fix. Never push unless asked.
@@ -2091,7 +2235,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("check", help="check frontmatter, links, orphan notes and assets, LFS and indexes")
     vault_arg(p)
     p.add_argument("--staged", action="store_true", help="report only files staged in Git")
-    p.add_argument("--fix", action="store_true", help="make links root-relative and regenerate indexes")
+    p.add_argument("--fix", action="store_true", help="apply filename titles when configured, make links root-relative and regenerate indexes")
     p.add_argument("--archive", action="store_true", help="list projects ready to archive")
     p.add_argument("--days", type=int, default=60)
     p.add_argument("--quiet", action="store_true", help="errors only")
