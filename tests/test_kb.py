@@ -464,6 +464,30 @@ class TestProjectLayout(KbCase):
         self.git(v, "add", "-A")
         self.assertNotIn("append-only", self.kb("check", "--staged", "--vault", "personal").stdout)
 
+    def test_migration_may_repoint_fact_links_from_retired_records(self):
+        v = self.init()
+        self.write(v, "projects/p/overview.md", note("Project", "P", "Project P."))
+        self.write(v, "projects/p/tasks.md", note("Tasks", "P · Tasks", "Tasks.", "## Entries\n\n### 1 Task\n\n- [x] (2026-12-20) Done.\n"))
+        self.write(v, "projects/p/decisions.md", note("Decisions", "P · Decisions", "Decisions.", "## Entries\n\n### 1 A\n\n2026-12-20 · active · me\n"))
+        facts = self.write(v, "projects/p/facts.md", note("Facts", "P · Facts", "Facts.", "## Entries\n\n### 1 Found it\n\n"
+                           "See [task-1](/projects/p/tasks.md#1-task) and [decision-1](/projects/p/decisions.md#1-a).\n"))
+        self.kb("index", "--vault", "personal")
+        self.commit(v)
+        (v / "projects/p/tasks.md").unlink()
+        (v / "projects/p/decisions.md").unlink()
+        self.write(v, "projects/p/log.md", "## 2026-12-20\n\n- Task (task-1): Done.\n")
+        self.write(v, "projects/p/decisions/001-a.md", note("Decision", "A", "A.", "Decided A.\n", x_kb_decided='"2026-12-20"'))
+        text = facts.read_text(encoding="utf-8")
+        migrated = text.replace("/projects/p/tasks.md#1-task", "/projects/p/log.md#2026-12-20").replace(
+            "/projects/p/decisions.md#1-a", "/projects/p/decisions/001-a.md")
+        facts.write_text(migrated, encoding="utf-8")
+        self.kb("index", "--vault", "personal")
+        self.assertNotIn("append-only", self.kb("check", "--vault", "personal").stdout)
+        facts.write_text(migrated.replace("[task-1]", "[task-one]"), encoding="utf-8")
+        self.assertIn("append-only", self.kb("check", "--vault", "personal", ok=False).stdout)
+        facts.write_text(migrated.replace("/projects/p/log.md#2026-12-20", "/projects/p/overview.md"), encoding="utf-8")
+        self.assertIn("append-only", self.kb("check", "--vault", "personal", ok=False).stdout)
+
     def test_log_heading_format_and_order(self):
         v = self.init()
         base = self.project(v)

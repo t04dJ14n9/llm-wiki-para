@@ -1062,6 +1062,40 @@ def relocated_log_links(old: Note, by_rel: dict[str, Note], moves: dict[str, str
     return body
 
 
+RETIRED_RECORDS = ("tasks.md", "decisions.md")
+RECORD_LINK = "<project record>"
+
+
+def mask_record_links(note: Note, by_rel: dict[str, Note], *, retired: bool) -> str:
+    """Hide link destinations that the project-layout migration rewrites.
+
+    With retired=True, mask links to a project's tasks.md or decisions.md that no
+    longer exists. Otherwise mask links to the project's own todo.md, log.md and
+    decisions/ notes. Labels, fragments of other links and all text stay compared.
+    """
+    body = note.body
+    edits = []
+    for link in find_links(body):
+        if link.external:
+            continue
+        path, _suffix = link.split()
+        target = resolve_target(note.vault, note.rel, path)
+        match = re.fullmatch(r"((?:projects|archives)/[^/]+)/(.+)", target or "")
+        if not match:
+            continue
+        rest = match[2]
+        if retired:
+            hide = rest in RETIRED_RECORDS and target not in by_rel
+        else:
+            hide = rest in ("todo.md", "log.md") or re.fullmatch(r"decisions/[^/]+\.md", rest) is not None
+        if hide:
+            start, end = link.match.span(3)
+            edits.append((start, end, RECORD_LINK))
+    for start, end, destination in reversed(edits):
+        body = body[:start] + destination + body[end:]
+    return body
+
+
 def check_entry_order(n: Note, rep: Report, prior_path: str | None,
                       by_rel: dict[str, Note], moves: dict[str, str]) -> None:
     """Require append-only project history, including when checking the staged snapshot."""
@@ -1082,6 +1116,14 @@ def check_entry_order(n: Note, rep: Report, prior_path: str | None,
     previous = sorted(project_entries(old.body), key=lambda entry: entry[0])
     if entries[:len(previous)] != previous:
         previous = sorted(project_entries(relocated_log_links(old, by_rel, moves)), key=lambda entry: entry[0])
+    if entries[:len(previous)] != previous:
+        # The one-time move to todo.md, log.md and decisions/ may change where links
+        # to the retired tasks.md and decisions.md point. Nothing else may change.
+        old_masked = sorted(project_entries(mask_record_links(old, by_rel, retired=True)), key=lambda e: e[0])
+        new_masked = project_entries(mask_record_links(n, by_rel, retired=False))
+        if old_masked != previous and new_masked[:len(old_masked)] == old_masked:
+            previous = old_masked
+            entries = new_masked
     if entries[:len(previous)] != previous:
         rep.err(n.rel, "project log is append-only: keep existing entries intact and append new entries last")
         return

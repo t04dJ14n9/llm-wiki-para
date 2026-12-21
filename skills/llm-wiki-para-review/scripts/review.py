@@ -618,8 +618,13 @@ def lookback_notes(root: Path) -> dict[Path, Note]:
 
 
 def is_record(root: Path, path: Path) -> bool:
-    """A project's tasks, facts or decisions file, whose entries are listed one by one."""
+    """A project's facts file (or a legacy tasks or decisions file), whose entries are listed one by one."""
     return path.stem in RECORDS and path.relative_to(root).parts[0] in RECORD_FOLDERS
+
+
+def project_logs(root: Path) -> list[Path]:
+    """Each project's own log.md (OKF section 9), whose `## YYYY-MM-DD` sections are read by date."""
+    return sorted(p.resolve() for folder in RECORD_FOLDERS for p in (root / folder).glob("*/log.md") if p.is_file())
 
 
 def daily_template_lines(root: Path) -> set[str]:
@@ -718,6 +723,16 @@ def events_on(root: Path, notes: dict[Path, Note], day: date, template: set[str]
         events.append((Target(path), kind, clip(note.meta.get("description", ""))))
 
     for path, note in notes.items():
+        if note.type == "Decision" and parse_date(note.meta.get("x-kb-decided")) == day \
+                and path.relative_to(root).parts[0] in RECORD_FOLDERS:
+            events.append((Target(path), "decision", clip(note.meta.get("description", ""))))
+
+    for path in project_logs(root):
+        for line in section(path.read_text(encoding="utf-8", errors="replace"), iso).splitlines():
+            if line.startswith(("- ", "* ")):
+                events.append((Target(path, iso), "log", clip(line[2:])))
+
+    for path, note in notes.items():
         if not is_record(root, path):
             continue
         for entry in _ENTRY.split(section(note.body, "Entries"))[1:]:
@@ -756,6 +771,8 @@ def label(root: Path, notes: dict[Path, Note], target: Target) -> tuple[str, str
     if target.path is None:
         return target.anchor, ""
     href = link(root, target.path)
+    if target.anchor and target.path.name == "log.md":
+        return f"{target.path.parent.name} log, {target.anchor}", f"{href}#{github_slug(target.anchor)}"
     if target.anchor:
         return target.anchor, f"{href}#{github_slug(target.anchor)}"
     if target.path in notes:
