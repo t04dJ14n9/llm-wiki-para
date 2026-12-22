@@ -937,10 +937,22 @@ def staged_index_dirs(vault: Path) -> set[Path]:
     return affected
 
 
+def drop_ignored(vault: Path, notes: list[Note]) -> list[Note]:
+    """Leave out notes Git ignores: a shared listing must not link to a file only this machine has."""
+    if not in_git(vault) or not shutil.which("git"):
+        return notes
+    listed = git(vault, "ls-files", "--others", "--ignored", "--exclude-standard", "--directory", "-z").stdout
+    ignored = {nfc(p) for p in listed.split("\0") if p}  # a wholly ignored folder is one entry, "daily/"
+    return [n for n in notes if nfc(n.rel) not in ignored
+            and not any(f"{nfc(parent.as_posix())}/" in ignored for parent in Path(n.rel).parents)]
+
+
 def plan_indexes(vault: Path, notes: list[Note] | None = None, tracked: set[str] | None = None,
                  *, scope: set[Path] | None = None) -> dict[Path, str | None]:
     """Index typed notes and their ancestors. None retires a previously generated listing."""
     notes = notes if notes is not None else load_notes(vault)
+    if tracked is None:
+        notes = drop_ignored(vault, notes)
     dirs = {vault}
     indexes = {}
     children: dict[Path, list[Note]] = {}
