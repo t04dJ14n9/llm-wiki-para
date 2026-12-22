@@ -67,7 +67,7 @@ vault/
 
 In VS Code Explorer, `AGENTS.md`, `README.md` and `index.md` stay visible together at the root. Only the root index has OKF frontmatter. The pre-commit hook builds indexes from staged edits. See [folder indexes and migration](skills/llm-wiki-para/references/conventions.md#folder-indexes) for the format and upgrade steps.
 
-**Keep the history readable.** A project's log and facts only grow. Git records revisions, and session sync only fast-forwards clean vaults. The optional [daily](skills/llm-wiki-para-daily/SKILL.md) and [review](skills/llm-wiki-para-review/SKILL.md) skills bring earlier material back for recall.
+**Keep the history readable.** A project's log and facts only grow. Git records revisions, and session sync only fast-forwards, keeping uncommitted edits. The optional [daily](skills/llm-wiki-para-daily/SKILL.md) and [review](skills/llm-wiki-para-review/SKILL.md) skills bring earlier material back for recall.
 
 ## Find a project
 
@@ -108,7 +108,7 @@ Put them in your shell profile, and under `env` in `~/.claude/settings.json` for
 /plugin install llm-wiki-para@llm-wiki-para
 ```
 
-You get the skills, `/llm-wiki-para:init`, and the SessionStart hook that syncs every vault and tells the agent where they are.
+You get the skills, `/llm-wiki-para:init`, and the SessionStart hook. It syncs every vault, tells the agent where they are, and lists what it pulled and the last 10 commits of the vault in use: the one around the current folder, or the one whose `repo_hosts` has the current repo's host. It runs again after `/clear` and after compaction.
 
 ### Codex, Cursor and Gemini CLI
 
@@ -133,8 +133,8 @@ python3 ~/.agents/skills/llm-wiki-para/scripts/kb.py setup --print  # for Cursor
 Optional start-of-session sync:
 
 - **Codex:** merge `docs/codex/hooks.json` into `~/.codex/hooks.json`, then trust it once with `/hooks`.
-- **Cursor:** merge `docs/cursor/hooks.json` into `~/.cursor/hooks.json`. Cursor's sessionStart context doesn't always reach the model, so the user-level block also tells the agent to run `kb.py sync` before its first write.
-- **Gemini CLI:** no hook yet; the user-level block in `~/.gemini/GEMINI.md` tells the agent to run `kb.py sync` before its first write.
+- **Cursor:** merge `docs/cursor/hooks.json` into `~/.cursor/hooks.json`. Cursor's sessionStart context doesn't always reach the model, so the user-level block also tells the agent to run `kb.py sync` before it writes.
+- **Gemini CLI:** no hook yet; the user-level block in `~/.gemini/GEMINI.md` tells the agent to run `kb.py sync` before it writes.
 
 <details>
 <summary>Compare agent support and startup hooks</summary>

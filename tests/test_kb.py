@@ -2464,7 +2464,7 @@ class TestSetup(KbCase):
         text = claude.read_text(encoding="utf-8")
         self.assertTrue(text.startswith("# Mine\nkeep this\n"))
         self.assertEqual(text.count("<!-- kb:begin -->"), 1)
-        self.assertIn("sync` before the first write", text)
+        self.assertIn("sync`, even if a session hook already did", text)
         self.assertIn("kb:begin", (self.home / ".codex/AGENTS.md").read_text(encoding="utf-8"))
         self.assertIn("up to date", self.kb("setup", "--yes").stdout)
         self.assertEqual(claude.read_text(encoding="utf-8"), text)
@@ -2532,14 +2532,65 @@ class TestSync(KbCase):
         self.assertIn("personal: pulled 1 commit(s)", r.stdout)
         self.assertTrue((v / "resources/notes/r.md").exists())
 
-    def test_behind_and_dirty_is_left_alone(self):
+    def test_behind_keeps_uncommitted_edits_elsewhere(self):
+        for staged in (False, True):
+            with self.subTest(staged=staged):
+                v, other = self.make_pair(f"v{int(staged)}")
+                self.push_from(other, "resources/notes/r.md", note("Note", "R", "Remote."))
+                (v / "AGENTS.md").write_text("local edit\n", encoding="utf-8")
+                if staged:
+                    self.git(v, "add", "AGENTS.md")
+                self.assertIn("pulled 1 commit(s)", self.kb("sync", "--vault", v.name).stdout)
+                self.assertTrue((v / "resources/notes/r.md").exists())
+                self.assertEqual((v / "AGENTS.md").read_text(encoding="utf-8"), "local edit\n")
+
+    def test_untracked_file_in_the_way_is_left_alone(self):
         v, other = self.make_pair()
         self.push_from(other, "resources/notes/r.md", note("Note", "R", "Remote."))
+        self.write(v, "resources/notes/r.md", "mine\n")
+        self.assertIn("not pulled, because they change files with uncommitted edits", self.kb("sync", ok=False).stdout)
+        self.assertEqual((v / "resources/notes/r.md").read_text(encoding="utf-8"), "mine\n")
+
+    def test_hook_lists_commits_of_the_vault_in_use_only(self):
+        v, other = self.make_pair()
+        w, other_w = self.make_pair("work")
+        for x, host in ((v, "github.com"), (w, "git.example.com")):
+            p = x / ".wiki/kb.yaml"
+            p.write_text(re.sub(r"repo_hosts:.*", f"repo_hosts: [{host}]", p.read_text(encoding="utf-8")), encoding="utf-8")
+        self.push_from(other, "resources/notes/r.md", note("Note", "R", "Remote."), "note(x): personal change")
+        self.push_from(other_w, "resources/notes/r.md", note("Note", "R", "Remote."), "note(x): work change")
+        repo = self.tmp / "repo"
+        self.git(self.tmp, "init", "-q", str(repo))
+        self.git(repo, "remote", "add", "origin", "git@git.example.com:team/repo.git")
+        out = self.kb("sync", "--hook", cwd=repo).stdout
+        self.assertIn("work: pulled 1 commit(s)", out)
+        self.assertIn("personal: pulled 1 commit(s)", out)
+        self.assertEqual(out.count("note(x): work change"), 2)  # as pulled, and among the latest
+        self.assertIn("Latest commits in work", out)
+        self.assertNotIn("personal change", out)
+        self.assertIn("personal change", self.kb("sync", "--hook", cwd=v / "resources").stdout)
+        self.assertNotIn("Latest commits", self.kb("sync", "--hook", cwd=self.tmp).stdout)
+        self.env["CURSOR_PROJECT_DIR"] = str(v)
+        self.addCleanup(self.env.pop, "CURSOR_PROJECT_DIR")
+        self.assertIn("personal change", json.loads(self.kb("sync", "--hook", "--format", "cursor", cwd=self.tmp).stdout)["additional_context"])
+
+    def test_hook_lists_ten_commits(self):
+        v, _ = self.make_pair()
+        for i in range(12):
+            self.git(v, "commit", "-q", "--allow-empty", "--no-verify", "-m", f"note(x): change {i:02d} " + "long " * 60)
+        lines = [x for x in self.kb("sync", "--hook", cwd=v).stdout.splitlines() if "note(x): change" in x]
+        self.assertEqual(len(lines), 10)
+        self.assertIn("change 11", lines[0])
+        self.assertTrue(all(len(x) <= 162 for x in lines))
+
+    def test_behind_and_dirty_is_left_alone(self):
+        v, other = self.make_pair()
+        self.push_from(other, "AGENTS.md", "remote edit\n")
         (v / "AGENTS.md").write_text("local edit\n", encoding="utf-8")
-        r = self.kb("sync", ok=False)
+        r = self.kb("sync", "--vault", "personal", ok=False)
         self.assertEqual(r.returncode, 1)
-        self.assertIn("1 commit(s) behind with uncommitted changes; not touched", r.stdout)
-        self.assertFalse((v / "resources/notes/r.md").exists())
+        self.assertIn("1 commit(s) behind; not pulled, because they change files with uncommitted edits", r.stdout)
+        self.assertIn("note(x): remote change", r.stdout)
         self.assertEqual((v / "AGENTS.md").read_text(encoding="utf-8"), "local edit\n")
         self.assertEqual(self.kb("sync", "--hook").returncode, 0)
 
@@ -2553,6 +2604,7 @@ class TestSync(KbCase):
         r = self.kb("sync", ok=False)
         self.assertIn("diverged (1 local, 1 remote commits)", r.stdout)
         self.assertEqual(self.git(v, "rev-parse", "HEAD").stdout, head)
+        self.assertIn("note(x): remote change", self.kb("sync", "--vault", "personal", ok=False).stdout)
 
     def test_ahead_is_a_note(self):
         v, _ = self.make_pair()
