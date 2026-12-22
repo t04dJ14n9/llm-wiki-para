@@ -25,7 +25,12 @@ Keep the original in `/assets/` (web pages and videos can stay online) and put t
 5. **Write the source note.** `kb.py extract /assets/<slug>.<ext> --title "<title>"` writes `resources/notes/<slug>.md` with the hash, the extractor, an `Original:` line ending in `<!-- markdownlint-disable-file -->`, a blank line and the extractor's output. Its type comes from the extension (`--type` overrides). Never edit that text. For a second file of the same source (a supplement, a recording's transcript), run `kb.py extract /assets/<slug>-2.pdf --secondary` and add the printed entry under `x-kb-files` (conventions.md). Web pages and videos are written by hand, below.
 6. **Complete the frontmatter** from `templates/<type>.md`: `resource` (the canonical URL), `authors`, `published`, and the type's keys when known (`x-kb-pages`, `x-kb-isbn`, edition, `x-kb-page-offset`, speakers, channel). Summarize the source in one sentence in `description`. Keep the generated hash, extractor and generation record.
 7. **Link it** from a subject in the sibling `moc.md`. A project may link a reusable source directly in `resources/notes/`.
-8. **Commit** `ingest(<slug>): <title>`.
+8. **Update related notes.** Find what the vault already says on the subject: its section in `moc.md`, then `kb.py find <words>`. Read those notes against the source.
+   - Where the source adds something, add it to the note with a citation. Start a concept note for an important idea that has none.
+   - Where the source **contradicts** a note, never overwrite the old claim silently. If the source settles it, correct the note, cite the source and say what changed. If it doesn't, keep both claims in the note, each with its source and date, under a `> [!warning] Conflicting sources` callout.
+   - Leave earlier entries in a project's log, decisions and facts alone; add a new entry instead.
+   - Skip this step when nothing related exists.
+9. **Commit** `ingest(<slug>): <title>`. Tell the user which notes you updated and every contradiction you found.
 
 Afterwards, search the source note with `rg` for exact quotes and numbers. Put analysis, takeaways and recall questions in concept notes (`type: Note`) that link the source note and cite each claim: a passage link `[p. 4](/assets/<slug>.pdf#page=4:~:text=start,end)` or a page link for a PDF, a heading link `[section](/resources/notes/<slug>.md#<heading-slug>)` for a web page, EPUB or deck, a timestamp for a video.
 

@@ -29,7 +29,7 @@ Drop a paper into `inbox/`. Ask your agent to file it, cite the exact passage, a
 | --- | --- |
 | `resources/notes/recall.md` | The complete source text and a link to the original paper |
 | `resources/notes/review.md` | Your explanation and a citation such as `[p. 7](/assets/recall.pdf#page=7)` |
-| `projects/study/decisions/001-review-interval.md` | A dated decision that links back to the evidence |
+| `projects/study/decisions.md` | Dated decisions, newest first, that link back to the evidence |
 | `index.md` | The top-level folders, then notes with a short description |
 
 Open the vault with Obsidian, VS Code or any Markdown editor. For side-by-side notes and papers, **VSCodian** adds Live Preview, PDF highlights and links back to the quoted passage in VS Code and Cursor.
@@ -46,11 +46,11 @@ vault/
 │   ├── overview.md      Goal, scope and maps
 │   ├── todo.md          Open questions and tasks
 │   ├── log.md           What was done, by date
-│   ├── decisions/       One note per choice and its reasons
+│   ├── decisions.md     Choices and their reasons, newest first
 │   ├── facts.md         Findings and evidence
 │   ├── moc.md           Project map
 │   └── notes/           Project reports and evidence
-├── areas/               Ongoing responsibilities
+├── areas/               Ongoing responsibilities and the tools for them
 ├── resources/
 │   ├── moc.md           Map of reusable knowledge
 │   └── notes/           Source texts and your own notes
@@ -170,7 +170,7 @@ For example, `Python 入门.md` gets `title: "Python 入门"`. Run `kb.py check`
 
 ## Project history
 
-Open work is one nested checkbox list in `todo.md`. What was done goes into `log.md` under dated headings, newest first, and earlier lines never change. Each decision is a numbered note in `decisions/`, and findings are numbered entries in `facts.md`, added last. `kb.py check` checks the log's dates, the decision names and the facts' order, and compares the log and facts with Git history. The pre-commit hook checks the staged version. See [projects](skills/llm-wiki-para/references/projects.md).
+Open work is one nested checkbox list in `todo.md`. What was done goes into `log.md` under dated headings, newest first, and earlier lines never change. Decisions are numbered entries in `decisions.md`, newest first; only the status of an earlier one changes. Findings are numbered entries in `facts.md`, added last. `kb.py check` checks their order and compares all three with Git history. The pre-commit hook checks the staged version. See [projects](skills/llm-wiki-para/references/projects.md).
 
 ## The script
 
