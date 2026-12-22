@@ -347,6 +347,14 @@ LOOKBACK_FILES = {
         "---\ntype: Project Decisions\ntitle: Demo decisions\ncreated: 2026-11-01\n---\n\n## Entries\n\n"
         "### 3 Use plain text\n\n2026-11-20 · active · me\n\nKeep it plain.\n"
     ),
+    "projects/New/overview.md": "---\ntype: Project\ntitle: New\ndescription: New project.\n---\n",
+    "projects/New/log.md": "## 2026-12-17\n\n- Shipped the reader.\n\n## 2026-12-16\n\n- Not a look-back day.\n",
+    "archives/2026/Old/overview.md": "---\ntype: Project\ntitle: Old\ndescription: Old project.\n---\n",
+    "archives/2026/Old/log.md": "## 2026-11-20\n\n- Archived the old reader.\n",
+    "projects/New/decisions/004-keep-it-small.md": (
+        "---\ntype: Decision\ntitle: Keep it small\ndescription: Keep the reader small.\nstatus: stable\n"
+        "x-kb-decided: \"2026-12-13\"\n---\n\nKeep it small.\n"
+    ),
     "daily/2026-12-17.md": (
         "---\ntype: Daily\ntitle: \"2026-12-17\"\n---\n\n## Log\n\n"
         "- Read [Alpha](/resources/notes/Alpha.md) again.\n- A plain note of the day.\n"
@@ -360,13 +368,16 @@ LOOKBACK_FILES = {
 # Rows as kb v0.1 gives them for the same fixture (its /wiki/ link prefix dropped), minus its log.md rows: kb 0.2 reads Git, not log.md.
 LOOKBACK_ROWS = [
     ("Alpha", "/resources/notes/Alpha.md", [(1, "new Note", "Alpha note"), (3, "daily log", "Read Alpha again.")]),
+    ("New log, 2026-12-17", "/projects/New/log.md#2026-12-17", [(3, "log", "Shipped the reader.")]),
     ("1 Ship the parser", "/projects/Demo/tasks.md#1-ship-the-parser",
      [(3, "tasks", "1 Ship the parser: 2026-12-17 · [x] Parsed the first file. See [Alpha](/resources/notes/Alpha.md).")]),
     ("Log", "/daily/2026-12-17.md#log",
      [(3, "daily log", "A plain note of the day."), (3, "daily log", "See [docs](https://example.com) for more.")]),
     ("Reflection", "/daily/2026-12-17.md#reflection", [(3, "daily reflection", "Keep the parser small.")]),
     ("Zeta", "/resources/notes/Zeta.md", [(7, "new Note", "Zeta note")]),
+    ("Keep it small", "/projects/New/decisions/004-keep-it-small.md", [(7, "decision", "Keep the reader small.")]),
     ("Gamma", "/resources/notes/Gamma.md", [(14, "new Note", "Gamma note")]),
+    ("Old log, 2026-11-20", "/archives/2026/Old/log.md#2026-11-20", [(30, "log", "Archived the old reader.")]),
     ("3 Use plain text", "/projects/Demo/decisions.md#3-use-plain-text",
      [(30, "decisions", "3 Use plain text: 2026-11-20 · active · me Keep it plain.")]),
     ("2 Old task", "/projects/Demo/tasks.md#2-old-task", [(30, "tasks", "2 Old task: 2026-11-20 · [ ] Pending.")]),

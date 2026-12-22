@@ -9,7 +9,7 @@
   inbox/              drops waiting to be ingested (no type needed)
   assets/             every attachment, flat: pasted images, each source's original named after its note (Git LFS)
   daily/              YYYY-MM-DD.md (llm-wiki-para-daily extension)
-  projects/<slug>/    overview.md, tasks.md, decisions.md, facts.md, moc.md
+  projects/<slug>/    overview.md, todo.md, log.md, decisions/, facts.md, moc.md
     notes/            project-specific reports, sources and supporting notes
   areas/<slug>.md     one note per responsibility
   resources/moc.md    shared map of content (type: MOC)
@@ -60,7 +60,7 @@ The [folder rule in issue #6](https://github.com/t04dJ14n9/llm-wiki-para/issues/
 
 | Key | Value |
 | --- | --- |
-| `type` | Note, MOC, Project, Area, Paper, Book, Article, Talk, Repository, Daily, Report, Tasks, Decisions, Facts, Extract |
+| `type` | Note, MOC, Project, Area, Paper, Book, Article, Talk, Repository, Daily, Report, Todo, Decision, Facts, Extract |
 | `title` | readable name by default, exact filename without the final `.md` when `titles: filename` is set |
 | `description` | one sentence; index lines, maps and `kb.py find` show it |
 | `status` | draft, stable or deprecated (old seed-to-evergreen scales go in `x-kb-maturity`) |
@@ -110,7 +110,7 @@ Keep one `moc.md` (`type: MOC`) in `resources/` and in each project, active or a
 - [Scheduling](/resources/notes/scheduling.md) - How the scheduler chooses a node.
 ```
 
-Link each supporting note from its map. Start a list item with the note link and follow it with a short description. Group notes by what they explain, even when their file types differ. A project map may also link the overview, logs and relevant shared knowledge. Notes need no list of maps in their frontmatter.
+Link each supporting note from its map. Start a list item with the note link and follow it with a short description. Group notes by what they explain, even when their file types differ. A project map may also link the overview, its records and relevant shared knowledge. Notes need no list of maps in their frontmatter.
 
 `kb.py check` warns when a section exceeds **20 direct entries**. Set `moc_group_limit: 30` in `.wiki/kb.yaml` to allow 30. Only a list item starting with a link into the sibling `notes/` counts. Links in descriptions, fenced examples and child sections do not count toward the parent. Each child has its own limit. Split an oversized section into named subtopics and keep each entry with the subject it explains. The checker reports a heading and count and leaves the editorial choice to you.
 
@@ -153,9 +153,9 @@ To read a link, split its fragment at the first `:~:`: the part before is the PD
 | --- | --- |
 | ingest | a new source note and its original |
 | note | a new or changed concept note or map |
-| decide | a decision record |
+| decide | a decision note in a project's decisions/ |
 | fact | a project's findings |
-| task | tasks added or ticked |
+| task | todo items added or ticked, log entries |
 | link | maps, Related sections, link fixes |
 | archive | moving a project or area to archives/ |
 | fix | check errors, typos, metadata |
