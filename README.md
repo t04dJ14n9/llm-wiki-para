@@ -29,7 +29,7 @@ Drop a paper into `inbox/`. Ask your agent to file it, cite the exact passage, a
 | --- | --- |
 | `resources/notes/recall.md` | The complete source text and a link to the original paper |
 | `resources/notes/review.md` | Your explanation and a citation such as `[p. 7](/assets/recall.pdf#page=7)` |
-| `projects/study/decisions.md` | Dated decisions, newest first, that link back to the evidence |
+| `projects/study/decisions/001-….md` | One decision, its status and reasons, and in its backlinks everything that cites it |
 | `index.md` | The top-level folders, then notes with a short description |
 
 Open the vault with Obsidian, VS Code or any Markdown editor. For side-by-side notes and papers, **VSCodian** adds Live Preview, PDF highlights and links back to the quoted passage in VS Code and Cursor.
@@ -46,8 +46,8 @@ vault/
 │   ├── overview.md      Goal, scope and maps
 │   ├── todo.md          Questions and tasks by topic, ticked when done
 │   ├── log.md           What was done, by date
-│   ├── decisions.md     Choices and their reasons, newest first
-│   ├── facts.md         Findings and evidence
+│   ├── decisions/       One note per choice, with its status and reasons
+│   ├── facts/           One note per finding, with its evidence
 │   ├── moc.md           Project map
 │   └── notes/           Project reports and evidence
 ├── areas/               Ongoing responsibilities and the tools for them
@@ -170,7 +170,7 @@ For example, `Python 入门.md` gets `title: "Python 入门"`. Run `kb.py check`
 
 ## Project history
 
-Questions and tasks are checkboxes in `todo.md`, under a heading per topic, so an editor's outline shows them. Finished items stay in place, ticked. What was done goes into `log.md` under dated headings, newest first, and earlier lines never change. Decisions are numbered entries in `decisions.md`, newest first; only the status of an earlier one changes. Findings are numbered entries in `facts.md`, added last. `kb.py check` checks their order and compares all three with Git history. The pre-commit hook checks the staged version. See [projects](skills/llm-wiki-para/references/projects.md).
+Questions and tasks are checkboxes in `todo.md`, under a heading per topic, so an editor's outline shows them. Finished items stay in place, ticked. What was done goes into `log.md` under dated headings, newest first, and earlier lines never change. Each decision and each finding is a numbered note of its own in `decisions/` or `facts/`, so its backlinks show what cites it; a generated index lists them newest first. Only a decision's status changes later. `kb.py check` compares all three with Git history. Projects that keep them in `decisions.md` and `facts.md` still work, and `kb.py split` converts one. The pre-commit hook checks the staged version. See [projects](skills/llm-wiki-para/references/projects.md).
 
 ## The script
 
