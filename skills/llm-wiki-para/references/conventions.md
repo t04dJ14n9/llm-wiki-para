@@ -22,7 +22,7 @@
 
 ## Folder indexes
 
-Run `kb.py index` at the vault root. A folder gets an `index.md` and a row in its parent when at least one Markdown file in that folder or any descendant has a nonempty string `type`. Maps (`MOC`) and extracts (`Extract`) count. Skip untyped files, `index.md`, `log.md`, dot paths, symlinks, `assets/` and `inbox/`.
+Run `kb.py index` at the vault root. A folder gets an `index.md` and a row in its parent when at least one Markdown file in that folder or any descendant has a nonempty string `type`. Maps (`MOC`) and extracts (`Extract`) count. Skip untyped files, `index.md`, `log.md`, dot paths, symlinks, `assets/`, `inbox/` and anything Git ignores.
 
 Each index lists only **direct children**. The root index always keeps the bundle’s OKF header, including `okf_version`, `title`, `description`, `license` and any other fields. Lower indexes have no frontmatter (OKF §8.1, E004).
 
