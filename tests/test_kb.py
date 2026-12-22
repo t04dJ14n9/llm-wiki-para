@@ -398,6 +398,11 @@ class TestReviewDates(KbCase):
 
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_GET(self):
+                if self.path == "/moved":  # another host, as a sign-in redirect does
+                    self.send_response(302)
+                    self.send_header("Location", f"http://localhost:{self.server.server_address[1]}/page")
+                    self.end_headers()
+                    return
                 if self.path not in pages:
                     self.send_error(404)
                     return
@@ -570,6 +575,25 @@ class TestReviewDates(KbCase):
         self.assertEqual(r.returncode, 1)
         self.assertIn("could not fetch", r.stdout)
         self.assertEqual(second, page.read_bytes())
+
+    def test_a_redirect_to_another_host_or_a_page_without_text_is_a_failed_check(self):
+        v = self.init()
+        self.pages["/app"] = ("text/html", "<html><head></head><body><div id=root></div><script>x</script></body></html>")
+        for path, why in (("/moved", "redirected to localhost"), ("/app", "no readable text")):
+            page = self.article(v, self.base + path)
+            before = page.read_bytes()
+            r = self.kb("refresh", "resources/notes/page.md", "--vault", "personal", ok=False)
+            self.assertIn(why, r.stdout)
+            self.assertEqual(page.read_bytes(), before)
+
+    def test_text_is_read_when_the_optional_head_end_tag_is_missing(self):
+        v = self.init()
+        self.article(v, self.base + "/page")
+        html = "<!doctype html><html><head><title>T</title><style>p{}</style><body><p>%s</p></body></html>"
+        self.pages["/page"] = ("text/html", html % "One")
+        self.kb("refresh", "--vault", "personal")
+        self.pages["/page"] = ("text/html", html % "Two")
+        self.assertIn("page.md: changed", self.kb("refresh", "resources/notes/page.md", "--vault", "personal").stdout)
 
     def test_refresh_refuses_a_note_it_cannot_rewrite_safely(self):
         v = self.init()
