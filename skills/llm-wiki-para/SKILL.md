@@ -41,7 +41,12 @@ Read the vault directly for a quick lookup. For a long one, or an update the use
 
 ## Before writing
 
-If no session hook already reported a sync this session, run `kb.py sync --vault <v>` before the first write. If it says the vault is behind with local changes, or diverged, tell the user before writing. After you commit, run `kb.py sync` once more: if the remote moved meanwhile it reports diverged, so tell the user and leave the merge or rebase to them; never do either yourself. A PDF that starts with `version https://git-lfs` is still an LFS pointer: run `git lfs pull` first.
+Run `kb.py sync --vault <v>` before each round of writing, even if a session hook synced at the start: a session can stay open for hours while others push. It fetches, fast-forwards when it can (uncommitted edits stay as they are) and lists the commits it pulled. Read the ones that touch your topic. Run it once more after you commit. When it can't pull:
+
+- **Diverged** (commits on both sides): show the user the remote commits and ask whether to rebase the local ones. Never merge or rebase without their yes, because other sessions may be building on the local commits.
+- **Uncommitted edits in the way:** the edits may be another session's. Tell the user which commits are waiting; never stash, discard or commit edits that aren't yours.
+
+A PDF that starts with `version https://git-lfs` is still an LFS pointer: run `git lfs pull` first.
 
 ## Find a note
 
