@@ -9,7 +9,7 @@
   inbox/              drops waiting to be ingested (no type needed)
   assets/             every attachment, flat: pasted images, each source's original named after its note (Git LFS)
   daily/              YYYY-MM-DD.md (llm-wiki-para-daily extension)
-  projects/<slug>/    overview.md, todo.md, log.md, decisions.md, facts.md, moc.md
+  projects/<slug>/    overview.md, todo.md, log.md, moc.md, decisions/, facts/
     notes/            project-specific reports, sources and supporting notes
   areas/<slug>.md     one note per responsibility
   resources/moc.md    shared map of content (type: MOC)
@@ -107,7 +107,7 @@ Any note can say when it should be checked again in `stale_after` (OKF 5.5). Sta
 - A note without a URL, of any type, is checked by hand: reread it, then run `kb.py refresh <note> --changed` or `--unchanged` to record the outcome. `--changed` sets `x-kb-changed` like a changed page does.
 - `kb.py check` warns about stale notes. It gives a "needs review" warning on any note whose `sources` names a note that changed after the note's last review. The last review is the latest of `x-kb-reviewed`, `generated.at` and `verified`. The warning is computed each time, never stored as a status. Reread the note against the source, fix it if needed, then run `kb.py reviewed <note>`.
 - A plain body link is not a dependency, so it never triggers a needs-review warning.
-- Any note that links to a deprecated note, or names it in `sources`, gets a warning that names its `superseded_by`. This includes decisions and `facts.md`. Update the link, or keep it and list the old note in `x-kb-history` when the note is about history. A project's `log.md` has no frontmatter and isn't a note, so it is never warned.
+- Any note that links to a deprecated note, or names it in `sources`, gets a warning that names its `superseded_by`. Decision and fact notes are exempt, since their text stays as written. Update the link, or keep it and list the old note in `x-kb-history` when the note is about history. A project's `log.md` has no frontmatter and isn't a note, so it is never warned.
 - To recheck a source early, set its `stale_after` to today.
 
 ## Reading the OKF report
@@ -178,7 +178,7 @@ To read a link, split its fragment at the first `:~:`: the part before is the PD
 | --- | --- |
 | ingest | a new source note and its original |
 | note | a new or changed concept note or map |
-| decide | an entry in a project's decisions.md |
+| decide | a note in a project's decisions/ |
 | fact | a project's findings |
 | task | todo items added or ticked, log entries |
 | link | maps, Related sections, link fixes |

@@ -41,7 +41,7 @@ generated: {by: "{{agent}}", at: "{{now}}"}
 
 - [Todo](/projects/{{slug}}/todo.md)
 - [Log](/projects/{{slug}}/log.md)
-- [Decisions](/projects/{{slug}}/decisions.md)
-- [Facts](/projects/{{slug}}/facts.md)
+- [Decisions](/projects/{{slug}}/decisions/index.md)
+- [Facts](/projects/{{slug}}/facts/index.md)
 
 [^{{source-id}}]: [{{source title}}]({{/resources/notes/<source>.md or a URL}})
