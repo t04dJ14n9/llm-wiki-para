@@ -383,6 +383,247 @@ def decision(title, description, status="stable", **extra):
     return text.replace("status: draft\n", f"status: {status}\n", 1)
 
 
+class TestReviewDates(KbCase):
+    """stale_after, kb.py refresh, needs-review warnings and deprecated citations (issue #12)."""
+
+    def setUp(self):
+        super().setUp()
+        import datetime
+        import http.server
+        import threading
+        self.today = datetime.date.today()
+        self.pages = {"/page": ("text/html; charset=utf-8", "<html><head><title>T</title><script>x=1</script></head>"
+                                "<body><p>Hello   world.</p></body></html>")}
+        pages = self.pages
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                if self.path == "/moved":  # another host, as a sign-in redirect does
+                    self.send_response(302)
+                    self.send_header("Location", f"http://localhost:{self.server.server_address[1]}/page")
+                    self.end_headers()
+                    return
+                if self.path not in pages:
+                    self.send_error(404)
+                    return
+                kind, body, *short = pages[self.path]
+                data = body.encode("cp1252" if "windows-1252" in kind else "utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", kind)
+                # A third item declares more bytes than are sent, as an interrupted response does.
+                self.send_header("Content-Length", str(len(data) + (short[0] if short else 0)))
+                self.send_header("Connection", "close")
+                self.end_headers()
+                self.wfile.write(data)
+                self.close_connection = True
+
+            def log_message(self, *args):
+                pass
+
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        self.base = f"http://127.0.0.1:{self.server.server_address[1]}"
+        self.env = dict(self.env, NO_PROXY="127.0.0.1,localhost", no_proxy="127.0.0.1,localhost")
+
+    def day(self, offset):
+        import datetime
+        return (self.today + datetime.timedelta(days=offset)).isoformat()
+
+    def article(self, v, url, **extra):
+        return self.write(v, "resources/notes/page.md", note("Article", "Page", "A page.",
+                          f"Original: [site]({url}) <!-- markdownlint-disable-file -->\n\nHello world.\n",
+                          resource=url, **extra))
+
+    def derived(self, v, **extra):
+        return self.write(v, "resources/notes/idea.md", note("Note", "Idea", "An idea.", "Based on the page.\n",
+                          sources="[{resource: /resources/notes/page.md}]", **extra))
+
+    def test_refresh_records_then_reports_unchanged_and_changed(self):
+        v = self.init()
+        page = self.article(v, self.base + "/page")
+        self.derived(v, generated=f'{{by: test, at: "{self.day(-30)}T10:00:00+08:00"}}')
+        self.write(v, "resources/moc.md", note("MOC", "moc", "Map.", "## Pages\n\n- [Page](/resources/notes/page.md)\n- [Idea](/resources/notes/idea.md)\n"))
+        self.kb("index", "--vault", "personal")
+        r = self.kb("refresh", "--vault", "personal")
+        self.assertIn("resources/notes/page.md: first check, text recorded, next check " + self.day(90), r.stdout)
+        text = page.read_text(encoding="utf-8")
+        self.assertIn(f'stale_after: "{self.day(90)}"', text)
+        self.assertIn("x-kb-text-sha256: ", text)
+        self.assertEqual(self.kb("refresh", "--vault", "personal").stdout.strip(), "nothing is due")
+        # Markup and whitespace changes are not changes.
+        self.pages["/page"] = ("text/html", "<html><body><div><b>Hello</b> world.</div></body></html>")
+        r = self.kb("refresh", "resources/notes/page.md", "--vault", "personal")
+        self.assertIn("page.md: unchanged", r.stdout)
+        self.assertNotIn("needs review", self.kb("check", "--vault", "personal", ok=None).stdout)
+        self.pages["/page"] = ("text/html", "<html><body><p>Hello new world.</p></body></html>")
+        r = self.kb("refresh", "resources/notes/page.md", "--vault", "personal")
+        self.assertIn("page.md: changed", r.stdout)
+        self.assertIn("needs review: resources/notes/idea.md", r.stdout)
+        self.assertIn(f'x-kb-changed: "{self.today}T', page.read_text(encoding="utf-8"))
+        self.assertIn("Hello world.", page.read_text(encoding="utf-8"))  # captured text is not rewritten
+        check = self.kb("check", "--vault", "personal", ok=None).stdout
+        self.assertIn(f"resources/notes/idea.md: needs review: source resources/notes/page.md changed on {self.today}", check)
+        self.assertIn("kb.py reviewed resources/notes/idea.md", check)
+        self.kb("reviewed", "resources/notes/idea.md", "--vault", "personal")
+        self.assertIn(f'x-kb-reviewed: "{self.today}T', (v / "resources/notes/idea.md").read_text(encoding="utf-8"))
+        self.assertNotIn("needs review", self.kb("check", "--vault", "personal", ok=None).stdout)
+
+    def test_stale_sources_are_due_and_reported_but_dependents_wait_for_a_change(self):
+        v = self.init()
+        self.article(v, self.base + "/page", stale_after=f'"{self.day(0)}"', x_kb_text_sha256="0" * 64)
+        self.derived(v)
+        check = self.kb("check", "--vault", "personal", ok=None).stdout
+        self.assertIn(f"resources/notes/page.md: stale since {self.today}: kb.py refresh resources/notes/page.md", check)
+        self.assertNotIn("needs review", check)
+        r = self.kb("refresh", "--dry-run", "--vault", "personal")
+        self.assertIn("page.md: changed", r.stdout)
+        self.assertIn(f'stale_after: "{self.day(0)}"', (v / "resources/notes/page.md").read_text(encoding="utf-8"))
+
+    def test_review_days_override_never_and_papers(self):
+        v = self.init()
+        with (v / ".wiki/kb.yaml").open("a", encoding="utf-8") as f:
+            f.write("review_days: 30\n")
+        self.write(v, ".wiki/kb.yaml", (v / ".wiki/kb.yaml").read_text(encoding="utf-8").replace("review_days: 90\n", ""))
+        page = self.article(v, self.base + "/page")
+        self.kb("refresh", "resources/notes/page.md", "--vault", "personal")
+        self.assertIn(f'stale_after: "{self.day(30)}"', page.read_text(encoding="utf-8"))
+        page.write_text(page.read_text(encoding="utf-8").replace("status: draft", "status: draft\nx-kb-review-days: 7"), encoding="utf-8")
+        self.kb("refresh", "resources/notes/page.md", "--vault", "personal")
+        self.assertIn(f'stale_after: "{self.day(7)}"', page.read_text(encoding="utf-8"))
+        page.write_text(page.read_text(encoding="utf-8").replace("x-kb-review-days: 7", "x-kb-review-days: never"), encoding="utf-8")
+        r = self.kb("refresh", "resources/notes/page.md", "--vault", "personal")
+        self.assertIn("no next check", r.stdout)
+        self.assertNotIn("stale_after", page.read_text(encoding="utf-8"))
+        self.write(v, "resources/notes/paper.md", note("Paper", "Paper", "A paper.", "Text.\n", resource="https://arxiv.org/abs/0000.00000"))
+        self.assertEqual(self.kb("refresh", "--vault", "personal").stdout.strip(), "nothing is due")
+        page.write_text(page.read_text(encoding="utf-8").replace("x-kb-review-days: never", "x-kb-review-days: soon"), encoding="utf-8")
+        self.assertIn("x-kb-review-days must be", self.kb("check", "--vault", "personal", ok=False).stdout)
+
+    def test_fetch_failure_writes_nothing(self):
+        v = self.init()
+        page = self.article(v, self.base + "/gone", stale_after=f'"{self.day(-1)}"')
+        before = page.read_bytes()
+        r = self.kb("refresh", "--vault", "personal", ok=False)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("could not fetch", r.stdout)
+        self.assertIn("404", r.stdout)
+        self.assertEqual(before, page.read_bytes())
+
+    def test_marking_by_hand_and_sources_without_a_url(self):
+        v = self.init()
+        self.write(v, "resources/notes/book.md", note("Book", "Book", "A book.", "Text.\n", stale_after=f'"{self.day(0)}"'))
+        r = self.kb("refresh", "--vault", "personal")
+        self.assertIn("resources/notes/book.md: no http(s) resource to fetch", r.stdout)
+        self.assertIn("--changed or --unchanged", self.kb("check", "--vault", "personal", ok=None).stdout)
+
+    def test_deprecated_sources_and_history(self):
+        v = self.init()
+        self.write(v, "resources/notes/old.md", note("Note", "Old", "Old idea.", "Old.\n", superseded_by="/resources/notes/new.md").replace("status: draft", "status: deprecated"))
+        self.write(v, "resources/notes/new.md", note("Note", "New", "New idea.", "New.\n"))
+        user = self.write(v, "resources/notes/user.md", note("Note", "User", "Uses it.", "Body.\n", sources="[{resource: /resources/notes/old.md}]"))
+        check = self.kb("check", "--vault", "personal", ok=None).stdout
+        self.assertIn("resources/notes/user.md: cites deprecated resources/notes/old.md (superseded by /resources/notes/new.md)", check)
+        user.write_text(user.read_text(encoding="utf-8").replace("status: draft", "status: draft\nx-kb-history: [/resources/notes/old.md]"), encoding="utf-8")
+        self.assertNotIn("user.md: cites deprecated", self.kb("check", "--vault", "personal", ok=None).stdout)
+        # Any type that links a deprecated note is warned, decisions and facts included.
+        self.write(v, "projects/p/facts.md", note("Facts", "P · Facts", "Facts.", "## Entries\n\n### 1 Old\n\n[old](/resources/notes/old.md)\n"))
+        self.write(v, "projects/p/decisions/002-b.md", note("Decision", "B", "B.", "Replaces [A](/projects/p/decisions/001-a.md).\n"))
+        self.write(v, "projects/p/decisions/001-a.md", note("Decision", "A", "A.", "A.\n", superseded_by="/projects/p/decisions/002-b.md").replace("status: draft", "status: deprecated"))
+        self.write(v, "projects/p/decisions/003-c.md", note("Decision", "C", "C.", "C.\n"))
+        check = self.kb("check", "--vault", "personal", ok=None).stdout
+        self.assertIn("projects/p/facts.md: cites deprecated resources/notes/old.md", check)
+        self.assertIn("projects/p/decisions/002-b.md: cites deprecated projects/p/decisions/001-a.md (superseded by /projects/p/decisions/002-b.md)", check)
+
+    def test_a_later_change_on_the_same_day_needs_review_again(self):
+        v = self.init()
+        self.write(v, "resources/notes/concept.md", note("Note", "Concept", "A concept.", "Text.\n"))
+        derived = self.write(v, "resources/notes/idea.md", note("Note", "Idea", "An idea.", "Body.\n",
+                             sources='[{resource: "/resources/notes/concept.md"}]',
+                             generated=f'{{by: test, at: "{self.today}T00:00:01+00:00"}}'))
+        self.kb("refresh", "resources/notes/concept.md", "--changed", "--vault", "personal")
+        self.assertIn("idea.md: needs review", self.kb("check", "--vault", "personal", ok=None).stdout)
+        self.kb("reviewed", "resources/notes/idea.md", "--vault", "personal")
+        self.assertNotIn("needs review", self.kb("check", "--vault", "personal", ok=None).stdout)
+        import time
+        time.sleep(1.1)
+        self.kb("refresh", "resources/notes/concept.md", "--changed", "--vault", "personal")
+        self.assertIn("idea.md: needs review", self.kb("check", "--vault", "personal", ok=None).stdout)
+        self.assertIn("x-kb-reviewed:", derived.read_text(encoding="utf-8"))
+
+    def test_quoted_source_paths_with_spaces(self):
+        v = self.init()
+        self.write(v, ".wiki/kb.yaml", (v / ".wiki/kb.yaml").read_text(encoding="utf-8") + "filenames: unicode\n")
+        self.write(v, "resources/notes/Old page.md", note("Note", "Old", "Old.", "Old.\n", superseded_by='"/resources/notes/New page.md"').replace("status: draft", "status: deprecated"))
+        self.write(v, "resources/notes/New page.md", note("Note", "New", "New.", "New.\n"))
+        self.write(v, "resources/notes/user.md", note("Note", "User", "User.", "Body.\n", sources='[{resource: "/resources/notes/Old page.md"}]'))
+        self.assertIn("user.md: cites deprecated resources/notes/Old page.md", self.kb("check", "--vault", "personal", ok=None).stdout)
+
+    def test_quoted_charset_and_incomplete_responses(self):
+        v = self.init()
+        page = self.article(v, self.base + "/latin")
+        self.pages["/latin"] = ('text/html; charset="windows-1252"', "<p>caf\u00e9</p>")
+        self.kb("refresh", "resources/notes/page.md", "--vault", "personal")
+        first = page.read_text(encoding="utf-8")
+        self.pages["/latin"] = ('text/html; charset="windows-1252"', "<p>caf\u00f6</p>")
+        self.assertIn("changed", self.kb("refresh", "resources/notes/page.md", "--vault", "personal").stdout)
+        self.assertNotEqual(first, page.read_text(encoding="utf-8"))
+        second = page.read_bytes()
+        self.pages["/latin"] = ("text/html", "<p>Only a fragment.</p>", 1000)
+        r = self.kb("refresh", "resources/notes/page.md", "--vault", "personal", ok=False)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("could not fetch", r.stdout)
+        self.assertEqual(second, page.read_bytes())
+
+    def test_a_redirect_to_another_host_or_a_page_without_text_is_a_failed_check(self):
+        v = self.init()
+        self.pages["/app"] = ("text/html", "<html><head></head><body><div id=root></div><script>x</script></body></html>")
+        for path, why in (("/moved", "redirected to localhost"), ("/app", "no readable text")):
+            page = self.article(v, self.base + path)
+            before = page.read_bytes()
+            r = self.kb("refresh", "resources/notes/page.md", "--vault", "personal", ok=False)
+            self.assertIn(why, r.stdout)
+            self.assertEqual(page.read_bytes(), before)
+
+    def test_text_is_read_when_the_optional_head_end_tag_is_missing(self):
+        v = self.init()
+        self.article(v, self.base + "/page")
+        html = "<!doctype html><html><head><title>T</title><style>p{}</style><body><p>%s</p></body></html>"
+        self.pages["/page"] = ("text/html", html % "One")
+        self.kb("refresh", "--vault", "personal")
+        self.pages["/page"] = ("text/html", html % "Two")
+        self.assertIn("page.md: changed", self.kb("refresh", "resources/notes/page.md", "--vault", "personal").stdout)
+
+    def test_refresh_refuses_a_note_it_cannot_rewrite_safely(self):
+        v = self.init()
+        p = v / "resources/notes/broken.md"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(b"---\ntype: Note\ntitle: Broken\ndescription: B.\nstatus: draft\n---\n\xff\xfe bad bytes\n")
+        before = p.read_bytes()
+        r = self.kb("refresh", "resources/notes/broken.md", "--unchanged", "--vault", "personal", ok=False)
+        self.assertIn("can't be updated safely", r.stderr)
+        self.assertEqual(before, p.read_bytes())
+
+    def test_any_note_checked_by_hand_flags_the_notes_derived_from_it(self):
+        v = self.init()
+        concept = self.write(v, "resources/notes/concept.md", note("Note", "Concept", "A concept.", "Text.\n", stale_after=f'"{self.day(0)}"'))
+        self.write(v, "projects/p/decisions/001-a.md", note("Decision", "A", "A.", "Because of the concept.\n",
+                   sources="[{resource: /resources/notes/concept.md}]", generated=f'{{by: test, at: "{self.day(-10)}"}}'))
+        check = self.kb("check", "--vault", "personal", ok=None).stdout
+        self.assertIn(f"resources/notes/concept.md: stale since {self.today}: check it by hand, then run kb.py refresh resources/notes/concept.md --changed or --unchanged", check)
+        self.assertNotIn("needs review", check)
+        r = self.kb("refresh", "resources/notes/concept.md", "--unchanged", "--vault", "personal")
+        self.assertIn("concept.md: unchanged, no next check", r.stdout)
+        self.assertNotIn("stale_after", concept.read_text(encoding="utf-8"))
+        r = self.kb("refresh", "resources/notes/concept.md", "--changed", "--vault", "personal")
+        self.assertIn("needs review: projects/p/decisions/001-a.md", r.stdout)
+        self.assertNotIn("re-capture", r.stdout)
+        self.assertIn("projects/p/decisions/001-a.md: needs review: source resources/notes/concept.md",
+                      self.kb("check", "--vault", "personal", ok=None).stdout)
+        self.assertIn("name the notes", self.kb("refresh", "--changed", "--vault", "personal", ok=False).stderr)
+
+
 class TestProjectLayout(KbCase):
     """todo.md, log.md and decisions/ (issue #10)."""
 
