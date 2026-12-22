@@ -4,7 +4,7 @@
 projects/<slug>/
   index.md        generated
   overview.md     type: Project. Goal, scope, definition of done, then background, plan, Related and Records
-  todo.md         type: Todo. Open questions, tasks and subtasks as one nested checkbox list
+  todo.md         type: Todo. Milestones as headings under Open and Done, steps as checkboxes
   log.md          OKF log: no frontmatter, ## YYYY-MM-DD headings, newest first, append-only
   decisions.md    type: Decisions. Every decision, numbered, newest first
   facts.md        type: Facts. What the project found out, numbered and append-only
@@ -26,9 +26,9 @@ Link the project map from `overview.md`. Put reusable knowledge in `resources/no
 
 ## todo.md
 
-One nested Markdown checkbox list, at any depth: `- [ ] Question or task`, subtasks indented under it. A question is an item too, phrased as a question. Something an item waits for is a nested `- Blocked on: ...` line with no checkbox.
+`## Open` and `## Done`, or their localized equivalents, each with one `###` heading per milestone or topic, so that an editor's outline shows the structure. Under a heading, steps are checkboxes at any depth: `- [ ] Question or task`, substeps indented under it. No introduction. A question is an item too, phrased as a question. Something an item waits for is a nested `- Blocked on: ...` line with no checkbox.
 
-Tick an item when it's done, keep it, and add a line to `log.md` the same day with the details. Tick a parent once everything under it is done. Open branches come first and finished ones after them. todo.md is not append-only: items can be reworded and moved.
+Tick an item when it's done, keep it, and add a line to `log.md` the same day with the details. When everything under a heading is done, move the whole section to `## Done`. todo.md is not append-only: items can be reworded and moved.
 
 ## log.md
 
@@ -71,8 +71,8 @@ Migrate only when the user asks. Until then a project with `tasks.md` keeps it: 
 
 From the older layout with `tasks.md`, an oldest-first `decisions.md` and a "What's left" table:
 
-1. Split `tasks.md`. Each ticked, dated step goes to `log.md` under its date, newest first, as `- <milestone title> (task-N): <step>`. Every step also goes to `todo.md`, ticked or not as it was, nested under an item for its milestone. Tick the milestone when it has nothing open, and read one without checkboxes to see whether it is finished.
-2. Each row of "What's left" becomes a top-level todo item, with its "Blocked on" text as a nested line.
+1. Split `tasks.md`. Each ticked, dated step goes to `log.md` under its date, newest first, as `- <milestone title> (task-N): <step>`. Every step also goes to `todo.md`, ticked or not as it was, under a `###` heading for its milestone. Put the milestone under `## Done` when it has nothing open, and read one without checkboxes to see whether it is finished.
+2. Each row of "What's left" becomes a todo item under a fitting heading, with its "Blocked on" text as a nested line.
 3. In `decisions.md`, reverse the entries so the highest number comes first. Move each entry whole and keep footnote definitions at the end. Heading links keep working.
 4. Rewrite links to `tasks.md#N-...` across the vault: to `log.md#<date>` (the latest date of that milestone's done steps), or to `todo.md` when it has none. Keep link labels such as `task-70` as written. This includes links in `facts.md`: the append-only check allows a link that pointed at a removed `tasks.md` to point at the project's `log.md` or `todo.md`, and nothing else in an entry may change.
 5. In overview.md, keep only map and area links in Related. Add any note link removed from it to the project's `moc.md` if the map doesn't already link it.
