@@ -573,6 +573,7 @@ HOUSEKEEPING_VERBS = ("chore", "index")
 COMMITS_GROUP = "Commits"
 _DATED_LINE = re.compile(r"^\d{4}-\d{2}-\d{2} · ")
 _ENTRY = re.compile(r"^### ", re.MULTILINE)
+_TOP_ENTRY = re.compile(r"^## (?=[0-9]+ )", re.MULTILINE)
 _SUBJECT = re.compile(r"^(?P<verb>[a-z]+)(?:\((?P<scope>[^)]*)\))?!?:[ \t]*(?P<what>.*)$")
 _SLUG = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]*")
 
@@ -725,9 +726,10 @@ def events_on(root: Path, notes: dict[Path, Note], day: date, template: set[str]
         events.append((Target(path), kind, clip(note.meta.get("description", ""))))
 
     for path, note in notes.items():
-        if note.type == "Decision" and parse_date(note.meta.get("x-kb-decided")) == day \
-                and path.relative_to(root).parts[0] in RECORD_FOLDERS:
-            events.append((Target(path), "decision", clip(note.meta.get("description", ""))))
+        for kind, key in (("Decision", "x-kb-decided"), ("Fact", "x-kb-found")):
+            if note.type == kind and parse_date(note.meta.get(key)) == day \
+                    and path.relative_to(root).parts[0] in RECORD_FOLDERS:
+                events.append((Target(path), kind.lower(), clip(note.meta.get("description", ""))))
 
     for path in project_logs(root):
         for line in section(path.read_text(encoding="utf-8", errors="replace"), iso).splitlines():
@@ -737,7 +739,8 @@ def events_on(root: Path, notes: dict[Path, Note], day: date, template: set[str]
     for path, note in notes.items():
         if not is_record(root, path):
             continue
-        for entry in _ENTRY.split(section(note.body, "Entries"))[1:]:
+        # Entries are ## headings; older files have ### under a "## Entries" heading.
+        for entry in _ENTRY.split(section(note.body, "Entries"))[1:] or _TOP_ENTRY.split(note.body)[1:]:
             title, _, body = entry.partition("\n")
             title = title.strip()
             for line in body.splitlines():

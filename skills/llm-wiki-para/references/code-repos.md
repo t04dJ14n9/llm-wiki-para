@@ -31,4 +31,4 @@ Test: **if the code were rewritten tomorrow, would this still be true and still 
 | Architecture across repos and services | Comments, design notes for one module |
 | What was learned: papers, benchmarks, conclusions | Changelogs, migration steps |
 
-Never copy repo docs into the vault; link them. When a repo doc records a decision with lasting reasons, add it to the project's `decisions.md` and link the repo doc as its source.
+Never copy repo docs into the vault; link them. When a repo doc records a decision with lasting reasons, add a note to the project's `decisions/` and link the repo doc as its source.

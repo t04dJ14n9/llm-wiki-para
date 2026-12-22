@@ -10,6 +10,7 @@ easy to get wrong by hand:
   extract  an asset's full text as a resource or project source note
   index  regenerate direct-child indexes throughout the vault
   mv     move or rename a note or folder and rewrite every link to it
+  split  turn a project's decisions.md and facts.md into one note per entry
   sync   fetch every vault and fast-forward the ones that are behind
   setup  add or remove the kb block in the user-level agent instructions
   refresh  refetch due web sources and report which notes need review (the only network use)
@@ -39,7 +40,7 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
-__version__ = "0.4.1"
+__version__ = "0.5.0"
 
 HERE = Path(__file__).resolve().parent
 SKILL_DIR = HERE.parent
@@ -853,11 +854,13 @@ def index_body(vault: Path, subdirs: list[Path], children: list[Note]) -> str:
     children.sort(key=lambda item: -(record_key(item.rel) or ("", "", 0))[2])
     for note in children:
         label = escape_text(nfc(note.path.stem))
-        facts = [note_description(note)] if note.description else []
+        parts = [note_description(note)] if note.description else []
         if record_key(note.rel):
-            keys = ("x-kb-decided", "x-kb-found", "x-kb-decision-status")
-            facts = [str(note.meta[key]) for key in keys if note.meta.get(key)] + facts
-        desc = " - " + " · ".join(facts) if facts else ""
+            line = STATUS_LINE_RE.match(note.body)
+            day = line[1] if line else note.meta.get("x-kb-decided") or note.meta.get("x-kb-found")
+            state = re.split(r"[（(]", re.sub(r"\[([^\]]*)\]\([^)]*\)", r"\1", line[2]))[0].strip() if line else ""
+            parts = [str(x) for x in (day, state) if x] + parts
+        desc = " - " + " · ".join(parts) if parts else ""
         lines.append(f"- [{label}]({link_path(note.rel)}){desc}")
     return "".join(line + "\n" for line in lines)
 
@@ -1172,6 +1175,8 @@ LOG_DATE_RE = re.compile(r"^## ([0-9]{4}-[0-9]{2}-[0-9]{2})$")
 RECORD_NAME_RE = re.compile(r"^([0-9]{3,})-(.+)\.md$")
 # Folders with one numbered note per record, instead of decisions.md and facts.md.
 RECORD_FOLDERS = {"decisions": "Decision", "facts": "Fact"}
+# The first line of a decision: date · status · who decided.
+STATUS_LINE_RE = re.compile(r"\A\s*([^\s·]+) · ([^\n]+) · ([^\n·]+)(?:\n|\Z)")
 ASCII_SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 # Legacy subdivisions (8a, 8b-2) stay with their original number.
 # An entry is a ## heading. Older files use ### under a "## Entries" heading.
@@ -1381,8 +1386,8 @@ def plain_records(note: Note, text: str) -> str:
 
 def record_text(body: str) -> list[str]:
     """What must not change in a recorded decision or fact: its text, without link targets,
-    footnote definitions and the date line that a note keeps in its frontmatter."""
-    body = re.sub(r"\A\s*[0-9]{4}-[0-9]{2}-[0-9]{2} ·[^\n]*", "", body)
+    footnote definitions and a decision's status line."""
+    body = STATUS_LINE_RE.sub("", body)
     body = re.sub(r"^\[\^[^\]\n]+\]:.*$", "", body, flags=re.M)
     for link in reversed(find_links(body)):
         start, end = link.match.span(3)
@@ -2167,6 +2172,192 @@ def _same_file(a: Path, b: Path) -> bool:
         return False
 
 
+RECORD_STATUS = {
+    "active": "stable", "paused": "stable", "proposed": "draft", "withdrawn": "deprecated", "superseded": "deprecated",
+    "有效": "stable", "部分有效": "stable", "暂停": "stable", "提议中": "draft", "已撤销": "deprecated", "已取代": "deprecated",
+}
+# Characters that file systems or links reject, as their full-width forms.
+FILE_NAME_SAFE = str.maketrans('/\\:*?"<>|#^[]', "／＼：＊？”＜＞｜＃＾［］")
+
+
+def record_name(number: int, title: str, policy: str) -> str:
+    if policy == "ascii":
+        name = re.sub(r"[^a-z0-9]+", "-", title.lower()).strip("-") or "entry"
+    else:
+        name = title.translate(FILE_NAME_SAFE)
+    while len(name.encode()) > 200:
+        name = name[:-1]
+    return f"{number:03d}-{name.rstrip(' .-')}"
+
+
+RECORD_DATE_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}[\s，,:：]*")
+RECORD_LABEL_RE = re.compile(r"^(?:决定|结论|现象|Decision)\s*[:：]\s*")
+RECORD_META_RE = re.compile(r"^(?:日期|状态|关联|依据|来源|决定来源|Date|Status|Related|Source)\b[^:：]{0,8}[:：]")
+
+
+def record_summary(text: str) -> str:
+    """A first draft of the description: the first sentence that says something, from the decision line if there is one."""
+    lines = []
+    for line in text.splitlines():
+        line = re.sub(r"^\s*(?:(?:[-*+]|[0-9]+\.)\s+)?", "", line)
+        line = re.sub(r"!?\[([^\]]*)\]\([^)]*\)", r"\1", re.sub(r"\[\^[^\]]+\]", "", line))
+        line = RECORD_DATE_RE.sub("", re.sub(r"\*\*|`", "", line))
+        line = re.sub(r"^(?:decision|fact)-[0-9]+\s+(?=\S)", "", line).strip()
+        if line and not line.startswith(("|", "#", ">", "[^")):
+            lines.append(line)
+    start = next((i for i, line in enumerate(lines) if RECORD_LABEL_RE.match(line)), None)
+    if start is None:
+        start = next((i for i, line in enumerate(lines) if not RECORD_META_RE.match(line)), 0)
+    sentences = [part.strip().rstrip("。.：: ") for line in lines[start:start + 3]
+                 for part in re.split(r"(?<=[。！？])|(?<=[.!?])\s", RECORD_LABEL_RE.sub("", line))]
+    sentences = [part for part in sentences if part]
+    first = next((part for part in sentences if len(part) >= 12), sentences[0] if sentences else "")
+    if len(first) <= 100:
+        return first
+    if (cut := first.rfind("；", 20, 100)) > 0:
+        return first[:cut]
+    cut = max(first.rfind(mark, 40, 98) for mark in "，、,; ")
+    return first[:cut if cut > 0 else 98].rstrip("，、,; ") + "…"
+
+
+def source_items(fm: str) -> dict[str, str]:
+    """The raw text of each entry under `sources`, by id."""
+    items = re.split(r"(?m)^(?=[ \t]*- )", fm_block(fm, "sources").partition("\n")[2])
+    found = ((re.search(r"""["']?\bid["']?[ \t]*:[ \t]*["']?([^"',}\n]+)""", item), item.rstrip("\n")) for item in items)
+    return {m[1].strip(): item for m, item in found if m}
+
+
+def cmd_split(args) -> int:
+    vault = resolve_vault(args.vault)
+    project = args.project.strip("/")
+    settings = vault_settings(vault)
+    policy, match_title = settings.get("filenames", "unicode"), settings.get("titles") == "filename"
+    if not re.fullmatch(r"(?:projects|archives)/.+", project) or not (vault / project / "overview.md").is_file():
+        raise SystemExit("kb: name an existing projects/<slug> or archives/<slug> folder")
+    sources: dict[str, Note] = {}
+    names: dict[tuple[str, int], str] = {}
+    for kind in RECORD_FOLDERS:
+        path = vault / project / f"{kind}.md"
+        if not path.is_file():
+            continue
+        if any((vault / project / kind).glob("*.md")):
+            raise SystemExit(f"kb: {project} has both {kind}.md and {kind}/; nothing changed")
+        note = Note(vault, path)
+        entries = project_entries(note.body)
+        if not entries:
+            out(f"kept {note.rel}: it has no numbered entries")
+            continue
+        sources[kind] = note
+        for number, block in entries:
+            if (kind, number) in names:
+                raise SystemExit(f"kb: {note.rel} uses number {number} twice; nothing changed")
+            names[kind, number] = record_name(number, re.sub(r"^##+ \S+ ", "", block.partition("\n")[0]).strip(), policy)
+    if not sources:
+        return 0
+    unmatched = []
+
+    def moved(target: str | None, suffix: str) -> str | None:
+        """Where a link to one of the split files goes now."""
+        folder, _, name = (target or "").rpartition("/")
+        if folder != nfc(project) or name[:-3] not in sources or not name.endswith(".md"):
+            return None
+        entry = re.match(r"#([0-9]+)-", unquote(suffix))
+        if entry and (name[:-3], int(entry[1])) in names:
+            return link_path(f"{project}/{name[:-3]}/{names[name[:-3], int(entry[1])]}.md")
+        if suffix:
+            unmatched.append(f"{target}{suffix}")
+        return link_path(f"{project}/{name[:-3]}/index.md")
+
+    def relink(rel: str, text: str) -> str:
+        for link in reversed(find_links(text)):
+            if link.external or not link.raw:
+                continue
+            path, suffix = link.split()
+            new = moved(resolve_target(vault, rel, path) if path else nfc(rel), suffix)
+            if new and (path or rel.endswith(("/decisions.md", "/facts.md"))):
+                text = text[:link.start] + _rebuild(link, new) + text[link.end:]
+        return text
+
+    def relink_fm(rel: str, fm: str) -> str:
+        def swap(m):
+            value = next(g for g in m.groups() if g is not None)
+            path, mark, fragment = value.partition("#")
+            new = moved(resolve_target(vault, rel, path), mark + fragment)
+            return m[0].replace(value, new) if new else m[0]
+        return re.sub(FM_PATH_VALUE, swap, fm)
+
+    written: dict[str, str] = {}
+    for kind, note in sources.items():
+        entries = project_entries(note.body)
+        intro = note.body[:note.body.index(entries[0][1].partition("\n")[0][2:].strip())].rstrip("# \n").strip()
+        if intro and not re.fullmatch(r"## \S+", intro):
+            out(f"move this introduction of {note.rel} to the project's overview.md:\n{intro}\n")
+        notes_def = dict(re.findall(r"^(\[\^[^\]\n]+\]):(.*)$", note.body, re.M))
+        generated = fm_block(note_fm(note), "generated").rstrip()
+        cited = source_items(split_frontmatter(note.text)[0] or "")
+        for key in cited:
+            if not any(f"[^{key}]" in block for _, block in entries):
+                out(f"no entry of {note.rel} cites the source {key}; keep it in overview.md if it matters")
+        for number, block in entries:
+            head, _, body = block.partition("\n")
+            body = re.sub(r"^\[\^[^\]\n]+\]:.*\n?", "", body, flags=re.M).strip("\n")
+            title = re.sub(r"^##+ \S+ ", "", head).strip()
+            fields = {"type": RECORD_FOLDERS[kind], "title": names[kind, number] if match_title else title}
+            line = STATUS_LINE_RE.match(body) if kind == "decisions" else None
+            if line:
+                # Link the decisions a status names, so that they show up as backlinks.
+                spans = [(x.start, x.end) for x in find_links(line[2])]
+                state = re.sub(r"decision-([0-9]+)", lambda m: m[0] if in_spans(m.start(), spans)
+                               or ("decisions", int(m[1])) not in names or int(m[1]) == number
+                               else f"[{m[0]}](/{link_path(project)[1:]}/decisions.md#{m[1]}-)", line[2])
+                first = relink(note.rel, f"{line[1]} · {state} · {line[3]}")
+                text = body[line.end():].strip("\n")
+                status = RECORD_STATUS.get(re.split(r"[ （(→]", line[2])[0], "stable")
+                body = first + "\n\n" + text
+                fields |= {"description": record_summary(text) or title, "status": status}
+                if parse_day(line[1]):
+                    fields["x-kb-decided"] = line[1]
+                by = [unquote(x.split()[0]) for x in find_links(first) if not x.external]
+                if status == "deprecated" and by:
+                    fields["superseded_by"] = by[0]
+            else:
+                day = re.match(r"\s*([0-9]{4}-[0-9]{2}-[0-9]{2})", body) or re.search(r"([0-9]{4}-[0-9]{2}-[0-9]{2})", title)
+                fields |= {"description": record_summary(body) or title, "status": "stable"}
+                if day:
+                    fields["x-kb-decided" if kind == "decisions" else "x-kb-found"] = day[1]
+            body = relink(note.rel, body)
+            used = [f"{key}:{relink(note.rel, value)}" for key, value in notes_def.items() if key in body]
+            fm = [f"{key}: {value if key in ('type', 'status') else json.dumps(value, ensure_ascii=False)}"
+                  for key, value in fields.items()] + ([generated] if generated else [])
+            if own := [relink_fm(note.rel, item) for key, item in cited.items() if f"[^{key}]" in body]:
+                fm += ["sources:", *own]
+            written[f"{project}/{kind}/{names[kind, number]}.md"] = (
+                "---\n" + "\n".join(fm) + "\n---\n\n" + body + "\n" + ("\n" + "\n".join(used) + "\n" if used else ""))
+    links = 0
+    for n in load_notes(vault):
+        if n.rel in {x.rel for x in sources.values()} or n.rel.startswith(("inbox/", ASSETS + "/")) or n.not_utf8 \
+                or (n.path.name == "index.md" and n.rel != "index.md" and is_generated_index(n)):
+            continue
+        fm, _ = split_frontmatter(n.text) if n.error is None else (None, n.text)
+        start = n.text.index(fm) + len(fm) if fm else 0
+        new = (n.text[:start].replace(fm, relink_fm(n.rel, fm)) if fm else "") + (
+            n.text[start:] if n.is_extract else relink(n.rel, n.text[start:]))
+        if new != n.text:
+            written[n.rel] = new
+            links += 1
+    for rel, text in written.items():
+        write(vault / rel, text)
+    for note in sources.values():
+        note.path.unlink()
+    for path, text in plan_indexes(vault).items():
+        apply_index(vault, path, text)
+    for target in sorted(set(unmatched)):
+        out(f"no entry matches {target}; the link now opens the folder's index")
+    out(f"split {project} into {len(names)} notes and updated links in {links} other files. "
+        "Improve the drafted descriptions, then run kb.py check")
+    return 0
+
+
 def cmd_mv(args) -> int:
     vault = resolve_vault(args.vault)
     # Paths may be written as the skill writes links: from the vault root, with a leading /.
@@ -2498,7 +2689,7 @@ This folder is an llm-wiki-para knowledge vault and an OKF 0.3 bundle. Use the l
 - Keep originals and pasted images in `/assets/`. A source note holds the unedited full text after an `Original:` link. Summarize it in one sentence in `description`. Use `kb.py extract --secondary` for additional files and list their Extract notes in `x-kb-files`.
 - Put analysis, takeaways and recall questions in concept notes that link the source note and cite pages or timestamps.
 - Keep reusable notes in `resources/notes/` and project-specific notes in the project’s `notes/` folder. Use one sibling `moc.md` per collection with subject headings and nested subtopics. Split a section when its direct entries exceed `moc_group_limit` (default 20).
-- A project folder holds `overview.md`, `todo.md` (checkboxes under a `##` heading per topic, open and done together; finished items stay, ticked), `log.md` (`## YYYY-MM-DD` headings, newest first, append-only), `decisions.md` (only `## N Title` entries, newest first), `facts.md` (`## N Title` entries, append-only, new ones last) and `moc.md`.
+- A project folder holds `overview.md`, `todo.md` (checkboxes under a `##` heading per topic, open and done together; finished items stay, ticked), `log.md` (`## YYYY-MM-DD` headings, newest first, append-only), `decisions/` and `facts/` (one numbered note per decision and per fact, `NNN-<title>.md`; recorded text never changes, a correction is a new note) and `moc.md`.
 - An area note states a responsibility and the tools for it. Each project names its area in `x-kb-area`; read that area before working on the project.
 - Knowledge stays in `resources/` for life; finished projects and areas move to `archives/<slug>` with `kb.py mv`.
 - Web sources carry `stale_after` (`review_days` in `.wiki/kb.yaml`). `kb.py refresh` rechecks them; after a source changes, reread the notes that list it in `sources` and run `kb.py reviewed <note>`.
@@ -3274,6 +3465,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("dst")
     vault_arg(p)
     p.set_defaults(func=cmd_mv)
+
+    p = sub.add_parser("split", help="turn a project's decisions.md and facts.md into one note per entry")
+    p.add_argument("project", help="projects/<slug> or archives/<slug>")
+    vault_arg(p)
+    p.set_defaults(func=cmd_split)
 
     p = sub.add_parser("sync", help="fetch every vault and fast-forward when safe")
     vault_arg(p)
