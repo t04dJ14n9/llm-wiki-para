@@ -401,13 +401,16 @@ class TestReviewDates(KbCase):
                 if self.path not in pages:
                     self.send_error(404)
                     return
-                kind, body = pages[self.path]
-                data = body.encode("utf-8")
+                kind, body, *short = pages[self.path]
+                data = body.encode("cp1252" if "windows-1252" in kind else "utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", kind)
-                self.send_header("Content-Length", str(len(data)))
+                # A third item declares more bytes than are sent, as an interrupted response does.
+                self.send_header("Content-Length", str(len(data) + (short[0] if short else 0)))
+                self.send_header("Connection", "close")
                 self.end_headers()
                 self.wfile.write(data)
+                self.close_connection = True
 
             def log_message(self, *args):
                 pass
@@ -453,13 +456,13 @@ class TestReviewDates(KbCase):
         r = self.kb("refresh", "resources/notes/page.md", "--vault", "personal")
         self.assertIn("page.md: changed", r.stdout)
         self.assertIn("needs review: resources/notes/idea.md", r.stdout)
-        self.assertIn(f'x-kb-changed: "{self.today}"', page.read_text(encoding="utf-8"))
+        self.assertIn(f'x-kb-changed: "{self.today}T', page.read_text(encoding="utf-8"))
         self.assertIn("Hello world.", page.read_text(encoding="utf-8"))  # captured text is not rewritten
         check = self.kb("check", "--vault", "personal", ok=None).stdout
         self.assertIn(f"resources/notes/idea.md: needs review: source resources/notes/page.md changed on {self.today}", check)
         self.assertIn("kb.py reviewed resources/notes/idea.md", check)
         self.kb("reviewed", "resources/notes/idea.md", "--vault", "personal")
-        self.assertIn(f'x-kb-reviewed: "{self.today}"', (v / "resources/notes/idea.md").read_text(encoding="utf-8"))
+        self.assertIn(f'x-kb-reviewed: "{self.today}T', (v / "resources/notes/idea.md").read_text(encoding="utf-8"))
         self.assertNotIn("needs review", self.kb("check", "--vault", "personal", ok=None).stdout)
 
     def test_stale_sources_are_due_and_reported_but_dependents_wait_for_a_change(self):
@@ -527,6 +530,56 @@ class TestReviewDates(KbCase):
         check = self.kb("check", "--vault", "personal", ok=None).stdout
         self.assertIn("projects/p/facts.md: cites deprecated resources/notes/old.md", check)
         self.assertIn("projects/p/decisions/002-b.md: cites deprecated projects/p/decisions/001-a.md (superseded by /projects/p/decisions/002-b.md)", check)
+
+    def test_a_later_change_on_the_same_day_needs_review_again(self):
+        v = self.init()
+        self.write(v, "resources/notes/concept.md", note("Note", "Concept", "A concept.", "Text.\n"))
+        derived = self.write(v, "resources/notes/idea.md", note("Note", "Idea", "An idea.", "Body.\n",
+                             sources='[{resource: "/resources/notes/concept.md"}]',
+                             generated=f'{{by: test, at: "{self.today}T00:00:01+00:00"}}'))
+        self.kb("refresh", "resources/notes/concept.md", "--changed", "--vault", "personal")
+        self.assertIn("idea.md: needs review", self.kb("check", "--vault", "personal", ok=None).stdout)
+        self.kb("reviewed", "resources/notes/idea.md", "--vault", "personal")
+        self.assertNotIn("needs review", self.kb("check", "--vault", "personal", ok=None).stdout)
+        import time
+        time.sleep(1.1)
+        self.kb("refresh", "resources/notes/concept.md", "--changed", "--vault", "personal")
+        self.assertIn("idea.md: needs review", self.kb("check", "--vault", "personal", ok=None).stdout)
+        self.assertIn("x-kb-reviewed:", derived.read_text(encoding="utf-8"))
+
+    def test_quoted_source_paths_with_spaces(self):
+        v = self.init()
+        self.write(v, ".wiki/kb.yaml", (v / ".wiki/kb.yaml").read_text(encoding="utf-8") + "filenames: unicode\n")
+        self.write(v, "resources/notes/Old page.md", note("Note", "Old", "Old.", "Old.\n", superseded_by='"/resources/notes/New page.md"').replace("status: draft", "status: deprecated"))
+        self.write(v, "resources/notes/New page.md", note("Note", "New", "New.", "New.\n"))
+        self.write(v, "resources/notes/user.md", note("Note", "User", "User.", "Body.\n", sources='[{resource: "/resources/notes/Old page.md"}]'))
+        self.assertIn("user.md: cites deprecated resources/notes/Old page.md", self.kb("check", "--vault", "personal", ok=None).stdout)
+
+    def test_quoted_charset_and_incomplete_responses(self):
+        v = self.init()
+        page = self.article(v, self.base + "/latin")
+        self.pages["/latin"] = ('text/html; charset="windows-1252"', "<p>caf\u00e9</p>")
+        self.kb("refresh", "resources/notes/page.md", "--vault", "personal")
+        first = page.read_text(encoding="utf-8")
+        self.pages["/latin"] = ('text/html; charset="windows-1252"', "<p>caf\u00f6</p>")
+        self.assertIn("changed", self.kb("refresh", "resources/notes/page.md", "--vault", "personal").stdout)
+        self.assertNotEqual(first, page.read_text(encoding="utf-8"))
+        second = page.read_bytes()
+        self.pages["/latin"] = ("text/html", "<p>Only a fragment.</p>", 1000)
+        r = self.kb("refresh", "resources/notes/page.md", "--vault", "personal", ok=False)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("could not fetch", r.stdout)
+        self.assertEqual(second, page.read_bytes())
+
+    def test_refresh_refuses_a_note_it_cannot_rewrite_safely(self):
+        v = self.init()
+        p = v / "resources/notes/broken.md"
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_bytes(b"---\ntype: Note\ntitle: Broken\ndescription: B.\nstatus: draft\n---\n\xff\xfe bad bytes\n")
+        before = p.read_bytes()
+        r = self.kb("refresh", "resources/notes/broken.md", "--unchanged", "--vault", "personal", ok=False)
+        self.assertIn("can't be updated safely", r.stderr)
+        self.assertEqual(before, p.read_bytes())
 
     def test_any_note_checked_by_hand_flags_the_notes_derived_from_it(self):
         v = self.init()

@@ -73,8 +73,8 @@ The [folder rule in issue #6](https://github.com/t04dJ14n9/llm-wiki-para/issues/
 | `x-kb-files` | additional files, each with its Extract note path, original file SHA-256 and role |
 | `stale_after` | date after which the note should be checked again (OKF 5.5), on any note. `kb.py refresh` sets it on web sources; set it to today to recheck one early |
 | `x-kb-review-days` | days between checks of this note, or `never`; on a web source it overrides `review_days` in `.wiki/kb.yaml` (default 90) |
-| `x-kb-text-sha256`, `x-kb-checked`, `x-kb-changed` | written by `kb.py refresh`: hash of the page's text, date of the last check, date the text last changed |
-| `x-kb-reviewed` | date the note was last reread against its sources (`kb.py reviewed`) |
+| `x-kb-text-sha256`, `x-kb-checked`, `x-kb-changed` | written by `kb.py refresh`: hash of the page's text, date of the last check, time the note last changed |
+| `x-kb-reviewed` | time the note was last reread against its sources (`kb.py reviewed`) |
 | `x-kb-history` | deprecated notes this note cites on purpose, as history: `[/path/old.md]` |
 
 Keys of llm-wiki-para's own start with `x-kb-`. Keep every key you didn't add; change only the ones you mean to.

@@ -466,6 +466,38 @@ def parse_day(value) -> datetime.date | None:
         return None
 
 
+def parse_moment(value) -> tuple[datetime.date, datetime.datetime | None] | None:
+    """(date, aware time or None for a bare date) of a YAML date or an RFC 3339 timestamp."""
+    day = parse_day(value)
+    if day is None:
+        return None
+    text = str(value).strip().strip("'\"")
+    try:
+        moment = datetime.datetime.fromisoformat(text.replace("Z", "+00:00")) if "T" in text else None
+    except ValueError:
+        moment = None
+    return day, (moment if moment and moment.tzinfo else None)
+
+
+def later(a, b) -> bool:
+    """True when moment a is after moment b; with a bare date on either side, compare days."""
+    if a[1] and b[1]:
+        return a[1] > b[1]
+    return a[0] > b[0]
+
+
+def vault_now(vault: Path) -> datetime.datetime:
+    """Now in the vault's `timezone` from .wiki/kb.yaml, else the computer's, with its offset."""
+    name = vault_settings(vault).get("timezone")
+    if name:
+        try:
+            from zoneinfo import ZoneInfo
+            return datetime.datetime.now(ZoneInfo(str(name))).replace(microsecond=0)
+        except Exception:  # unknown zone or no tz database
+            pass
+    return datetime.datetime.now().astimezone().replace(microsecond=0)
+
+
 def vault_today(vault: Path) -> datetime.date:
     """Today in the vault's `timezone` from .wiki/kb.yaml, else the computer's."""
     name = vault_settings(vault).get("timezone")
@@ -491,25 +523,38 @@ def note_fm(n: "Note") -> str:
         return ""
 
 
+# A path value in flow or block YAML: quoted (spaces and commas allowed) or bare.
+FM_PATH_VALUE = r"""(?:"(/[^"\n]*)"|'(/[^'\n]*)'|(/[^\s,}\]'"]+))"""
+
+
+def fm_path_value(m: re.Match) -> str:
+    """The path in an FM_PATH_VALUE match, without a #fragment."""
+    value = next(g for g in m.groups()[-3:] if g is not None)
+    return value.split("#", 1)[0]
+
+
 def source_targets(n: "Note") -> list[str]:
     """Vault paths that a note's `sources` names as resources (OKF 5.1 derivation edges), of any type."""
     found = []
     block = fm_block(note_fm(n), "sources")
-    for m in re.finditer(r"resource\s*:\s*(['\"]?)(/[^'\"\s,}\]#]+)", block):
-        target = resolve_target(n.vault, n.rel, m.group(2))
+    for m in re.finditer(r"resource\s*:\s*" + FM_PATH_VALUE, block):
+        target = resolve_target(n.vault, n.rel, fm_path_value(m))
         if target and target not in found:
             found.append(target)
     return found
 
 
-def last_review(n: "Note") -> datetime.date | None:
-    """The latest of x-kb-reviewed, generated.at and the verified dates."""
+def last_review(n: "Note"):
+    """The latest of x-kb-reviewed, generated.at and the verified times, as a parse_moment pair."""
     fm = note_fm(n)
-    days = [parse_day(n.meta.get("x-kb-reviewed"))]
-    days += [parse_day(m.group(1)) for m in re.finditer(r"\bat\s*:\s*([^,}\n]+)", fm_block(fm, "generated"))]
-    days += [parse_day(m.group(1)) for m in re.finditer(r"\bat\s*:\s*([^,}\n]+)", fm_block(fm, "verified"))]
-    days = [d for d in days if d]
-    return max(days) if days else None
+    found = [parse_moment(n.meta.get("x-kb-reviewed"))]
+    found += [parse_moment(m.group(1)) for m in re.finditer(r"\bat\s*:\s*([^,}\n]+)", fm_block(fm, "generated"))]
+    found += [parse_moment(m.group(1)) for m in re.finditer(r"\bat\s*:\s*([^,}\n]+)", fm_block(fm, "verified"))]
+    best = None
+    for moment in found:
+        if moment and (best is None or later(moment, best)):
+            best = moment
+    return best
 
 
 def web_resource(n: "Note") -> str | None:
@@ -1379,18 +1424,19 @@ def check_review_dates(vault: Path, notes: list["Note"], by_rel: dict[str, "Note
                 rep.warn(n.rel, f"stale since {day}: {how}")
         if n.meta.get("status") == "deprecated":
             continue
-        kept = {resolve_target(vault, n.rel, m.group(2)) for m in re.finditer(
-            r"(['\"]?)(/[^'\"\s,\]]+)", fm_block(note_fm(n), "x-kb-history").partition(":")[2])}
+        kept = {resolve_target(vault, n.rel, fm_path_value(m)) for m in re.finditer(
+            FM_PATH_VALUE, fm_block(note_fm(n), "x-kb-history").partition(":")[2])}
         reviewed = last_review(n)
         cited = []
         for t in source_targets(n):
             src = by_rel.get(t)
             if not src:
                 continue
-            changed = parse_day(src.meta.get("x-kb-changed"))
-            if changed and (reviewed is None or changed > reviewed):
-                since = f"after this note's last review on {reviewed}" if reviewed else "and this note has no review date"
-                rep.warn(n.rel, f"needs review: source {t} changed on {changed}, {since}; "
+            changed = parse_moment(src.meta.get("x-kb-changed"))
+            if changed and (reviewed is None or later(changed, reviewed)):
+                since = (f"after this note's last review on {reviewed[0]}" if reviewed
+                         else "and this note has no review date")
+                rep.warn(n.rel, f"needs review: source {t} changed on {changed[0]}, {since}; "
                                 f"reread it, then run kb.py reviewed {n.rel}")
             cited.append(t)
         cited += [resolve_target(vault, n.rel, ln.split()[0]) for ln in find_links(n.text) if not ln.external]
@@ -2799,8 +2845,11 @@ class _TextOnly(html.parser.HTMLParser):
 
 def page_text(raw: bytes, content_type: str) -> str:
     """The readable text of a fetched page, whitespace collapsed, so markup changes don't count."""
-    charset = re.search(r"charset=([\w-]+)", content_type or "")
-    text = raw.decode(charset.group(1) if charset else "utf-8", errors="replace")
+    charset = re.search(r"""charset\s*=\s*["']?([\w.:-]+)""", content_type or "", re.I)
+    try:
+        text = raw.decode(charset.group(1) if charset else "utf-8", errors="replace")
+    except LookupError:  # a charset Python doesn't know
+        text = raw.decode("utf-8", errors="replace")
     if "html" in (content_type or "").lower() or re.match(r"\s*<(?:!doctype|html)", text, re.I):
         parser = _TextOnly()
         parser.feed(text)
@@ -2812,8 +2861,15 @@ def page_text(raw: bytes, content_type: str) -> str:
 def fetch_text(url: str, timeout: float = 20) -> str:
     req = urllib.request.Request(url, headers={"User-Agent": "llm-wiki-para kb.py refresh",
                                                "Accept": "text/html,text/plain;q=0.9,*/*;q=0.5"})
+    limit = 10_000_000
     with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 (http and https only, checked by the caller)
-        return page_text(resp.read(10_000_000), resp.headers.get("Content-Type", ""))
+        raw = resp.read(limit + 1)
+        declared = resp.headers.get("Content-Length")
+    if len(raw) > limit:
+        raise ValueError("page is larger than 10 MB")
+    if declared and declared.isdigit() and len(raw) < int(declared):
+        raise ValueError(f"incomplete response: {len(raw)} of {declared} bytes")
+    return page_text(raw, resp.headers.get("Content-Type", ""))
 
 
 def derived_from(notes: list["Note"], rel: str) -> list[str]:
@@ -2832,6 +2888,8 @@ def cmd_refresh(args) -> int:
             rel = nfc(raw.lstrip("/"))
             if rel not in by_rel:
                 raise SystemExit(f"kb: no such note: {raw}")
+            if by_rel[rel].error or not by_rel[rel].type:
+                raise SystemExit(f"kb: {rel} can't be updated safely: {by_rel[rel].error or 'it has no type'}")
             picked.append(by_rel[rel])
     else:
         picked = []
@@ -2872,7 +2930,7 @@ def cmd_refresh(args) -> int:
             values["x-kb-text-sha256"] = digest
             verdict = "first check, text recorded" if not old else "unchanged" if old == digest else "changed"
         if verdict == "changed":
-            values["x-kb-changed"] = f'"{today.isoformat()}"'
+            values["x-kb-changed"] = f'"{vault_now(vault).isoformat()}"'
         due = f", next check {values['stale_after'].strip(chr(34))}" if values["stale_after"] else ", no next check"
         out(f"{n.rel}: {verdict}{due}")
         if verdict == "changed":
@@ -2889,7 +2947,7 @@ def cmd_refresh(args) -> int:
 
 def cmd_reviewed(args) -> int:
     vault = resolve_vault(args.vault)
-    today = vault_today(vault)
+    now = vault_now(vault)
     for raw in args.paths:
         p = vault / nfc(raw.lstrip("/"))
         if not p.is_file():
@@ -2897,8 +2955,8 @@ def cmd_reviewed(args) -> int:
         n = Note(vault, p)
         if n.error or not n.type:
             raise SystemExit(f"kb: {n.rel} is not a note with frontmatter")
-        write(p, set_fm_keys(n.text, {"x-kb-reviewed": f'"{today.isoformat()}"'}))
-        out(f"{n.rel}: reviewed {today}")
+        write(p, set_fm_keys(n.text, {"x-kb-reviewed": f'"{now.isoformat()}"'}))
+        out(f"{n.rel}: reviewed {now.date()}")
     return 0
 
 
