@@ -1,10 +1,22 @@
-# Code repos, ghq and worktrees
+# Code repos and worktrees
 
-The vault never holds code. Repos stay where ghq puts them, `$(ghq root)/<host>/<owner>/<repo>`, with worktrees at `<repo>/.worktree/<branch>`. The vault keeps one Repository card per repo in `resources/notes/repo-<name>.md` (template: repository.md).
+The vault never holds code. Every checkout, from any version control system, has one place:
 
-- **Card keys:** `resource` only: the repository's canonical URL, or its Perforce depot path. No local paths: find the checkout with `ghq list -p <repo>` (a checkout outside ghq is mentioned in the card's body, not in frontmatter). A project lists its repository cards in its `moc.md`.
-- **From a repo to its card:** run `kb.py find --repo` inside the repo. It reads `remote.origin.url` and matches `resource`; every worktree of a repo maps to the same card. If none exists, offer to make one.
-- **Which vault:** the one whose `.wiki/kb.yaml` lists the repo's host in `repo_hosts`.
+```text
+<CODE_ROOT>/<host>/<path>
+  github.com/example/home-lab          git: https://github.com/example/home-lab
+  p4.example.com/Depot/main/Source     Perforce: //Depot/main/Source on p4.example.com
+<repo>/.worktree/<branch>              worktrees
+```
+
+- **Find a checkout:** build the path from the card's `resource`, without the scheme, port or trailing `.git`. `CODE_ROOT` can list several folders: try each in order.
+- **Get a missing one:** clone or sync it to that path under the first root, with the VCS's own command, when the user wants it on this machine. For Perforce, set the client's `Root` to that folder; its view can stay sparse.
+
+The vault keeps one Repository card per repo in `resources/notes/repo-<name>.md` (template: repository.md).
+
+- **Card keys:** `resource` only: the repository's canonical URL, or its Perforce depot path. No local paths. Mention a checkout outside `CODE_ROOT` in the card's body, not in frontmatter. A project lists its repository cards in its `moc.md`.
+- **From a repo to its card:** run `kb.py find --repo` inside the repo. It reads `remote.origin.url` and matches `resource`; every worktree of a repo maps to the same card. If none exists, offer to make one. A Perforce folder has no Git remote, so use `kb.py find <name> --type Repository`.
+- **Which vault:** the one whose `.wiki/kb.yaml` lists the repo's host in `repo_hosts`, Perforce hosts included.
 - **Citing code:** a permalink pinned to a full commit (`/blob/<sha>/path#L10-L20`), so it survives later commits; never a branch or a local path. For Perforce, pin a changelist: `//depot/<path>@<change>`.
 
 ## What goes where

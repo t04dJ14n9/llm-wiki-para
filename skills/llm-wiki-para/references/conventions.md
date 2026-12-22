@@ -3,7 +3,7 @@
 ## Layout
 
 ```text
-~/vaults/<name>/
+<VAULT_ROOT>/<name>/
   index.md            OKF frontmatter and links to top-level folders and typed notes.
   AGENTS.md           vault rules, read by every agent (Claude Code 2.1.277+ reads it when there is no CLAUDE.md)
   inbox/              drops waiting to be ingested (no type needed)

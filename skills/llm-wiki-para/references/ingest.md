@@ -14,7 +14,7 @@ Keep the original in `/assets/` (web pages and videos can stay online) and put t
 | YouTube or Bilibili video | Talk | the URL | subtitles (yt-dlp) or Whisper |
 | Image | none | `/assets/<name>.png` | none: embedded from a note |
 | Note written in Obsidian | its own type | none | none: the note is the content |
-| Code repository | Repository | stays in ghq | none: a card (code-repos.md) |
+| Code repository | Repository | stays under `CODE_ROOT` | none: a card (code-repos.md) |
 
 ## The steps
 
@@ -61,4 +61,4 @@ Afterwards, search the source note with `rg` for exact quotes and numbers. Put a
 
 **Note written in Obsidian.** New notes land in `inbox/`. File each one: pick its type and template, give it a slug, move it with `kb.py mv` to where its type lives (a concept to `resources/notes/`, a project note to `projects/<slug>/notes/`, an area to `areas/`), fill in the frontmatter and link it from a map or project. A drop that is really a source (a clip, a pasted transcript) goes through the steps above instead.
 
-**Code repository.** The code stays in ghq; the vault gets a Repository card. See code-repos.md.
+**Code repository.** The code stays under `CODE_ROOT`; the vault gets a Repository card. See code-repos.md.
