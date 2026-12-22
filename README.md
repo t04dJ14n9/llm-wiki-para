@@ -44,7 +44,7 @@ vault/
 ├── inbox/               Material waiting to be filed
 ├── projects/<project>/
 │   ├── overview.md      Goal, scope and maps
-│   ├── todo.md          Open questions and tasks
+│   ├── todo.md          Questions and tasks; finished ones stay, ticked
 │   ├── log.md           What was done, by date
 │   ├── decisions.md     Choices and their reasons, newest first
 │   ├── facts.md         Findings and evidence
@@ -170,7 +170,7 @@ For example, `Python 入门.md` gets `title: "Python 入门"`. Run `kb.py check`
 
 ## Project history
 
-Open work is one nested checkbox list in `todo.md`. What was done goes into `log.md` under dated headings, newest first, and earlier lines never change. Decisions are numbered entries in `decisions.md`, newest first; only the status of an earlier one changes. Findings are numbered entries in `facts.md`, added last. `kb.py check` checks their order and compares all three with Git history. The pre-commit hook checks the staged version. See [projects](skills/llm-wiki-para/references/projects.md).
+Questions and tasks are one nested checkbox list in `todo.md`, where finished items stay, ticked. What was done goes into `log.md` under dated headings, newest first, and earlier lines never change. Decisions are numbered entries in `decisions.md`, newest first; only the status of an earlier one changes. Findings are numbered entries in `facts.md`, added last. `kb.py check` checks their order and compares all three with Git history. The pre-commit hook checks the staged version. See [projects](skills/llm-wiki-para/references/projects.md).
 
 ## The script
 

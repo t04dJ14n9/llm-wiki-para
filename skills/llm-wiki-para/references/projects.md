@@ -28,7 +28,7 @@ Link the project map from `overview.md`. Put reusable knowledge in `resources/no
 
 One nested Markdown checkbox list, at any depth: `- [ ] Question or task`, subtasks indented under it. A question is an item too, phrased as a question. Something an item waits for is a nested `- Blocked on: ...` line with no checkbox.
 
-Tick an item when it's done and add a line to `log.md` the same day. Delete a ticked item, or a whole ticked branch, once its parent no longer needs it; the history lives in `log.md`. todo.md is not append-only.
+Tick an item when it's done, keep it, and add a line to `log.md` the same day with the details. Tick a parent once everything under it is done. Open branches come first and finished ones after them. todo.md is not append-only: items can be reworded and moved.
 
 ## log.md
 
@@ -38,7 +38,7 @@ Add today's entries at the top, or a bullet under today's heading. Never edit or
 
 ## decisions.md
 
-One file per project, **newest first**. Add a new decision at the top of `## Entries` or its localized equivalent as `### N Title`, numbered with the highest number plus one and never reused. Cite one as decision-N, linking its heading: `[decision-4](/projects/<slug>/decisions.md#4-use-markdown)`. Don't retitle an entry once something links to it.
+One file per project, **newest first**. The file holds only the decisions, one section each, right after the frontmatter: no introduction, count, `## Entries` heading or hand-written index, which all go out of date. Add a new decision at the top as `### N Title`, numbered with the highest number plus one and never reused. Cite one as decision-N, linking its heading: `[decision-4](/projects/<slug>/decisions.md#4-use-markdown)`. Don't retitle an entry once something links to it.
 
 - **Date line**, right under the heading: `YYYY-MM-DD · status · decided by`. Status is active, proposed, paused, withdrawn or `superseded → decision-N`, in the vault's language.
 - **Body:** what was decided, what was done (with permalinks) and why. When the user decided, quote their own words as the decision's source.
@@ -67,9 +67,11 @@ Templates include project.md, todo.md, decisions.md, facts.md, moc.md and report
 
 ## Migrating a project folder
 
+Migrate only when the user asks. Until then a project with `tasks.md` keeps it: open work and dated steps go there, with no `todo.md` or `log.md` beside it.
+
 From the older layout with `tasks.md`, an oldest-first `decisions.md` and a "What's left" table:
 
-1. Split `tasks.md`. Each ticked, dated step goes to `log.md` under its date, newest first, as `- <milestone title> (task-N): <step>`. Each unticked step goes to `todo.md`, nested under an unticked item for its milestone. A milestone with nothing open leaves no todo item.
+1. Split `tasks.md`. Each ticked, dated step goes to `log.md` under its date, newest first, as `- <milestone title> (task-N): <step>`. Every step also goes to `todo.md`, ticked or not as it was, nested under an item for its milestone. Tick the milestone when it has nothing open, and read one without checkboxes to see whether it is finished.
 2. Each row of "What's left" becomes a top-level todo item, with its "Blocked on" text as a nested line.
 3. In `decisions.md`, reverse the entries so the highest number comes first. Move each entry whole and keep footnote definitions at the end. Heading links keep working.
 4. Rewrite links to `tasks.md#N-...` across the vault: to `log.md#<date>` (the latest date of that milestone's done steps), or to `todo.md` when it has none. Keep link labels such as `task-70` as written. This includes links in `facts.md`: the append-only check allows a link that pointed at a removed `tasks.md` to point at the project's `log.md` or `todo.md`, and nothing else in an entry may change.
