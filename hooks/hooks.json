@@ -1,9 +1,9 @@
 {
-  "description": "llm-wiki-para: fetch every vault under VAULT_ROOT and fast-forward the ones that are behind, then tell the agent where the vaults are.",
+  "description": "llm-wiki-para: fetch every vault under VAULT_ROOT and fast-forward the ones that are behind, then tell the agent where the vaults are and what changed lately in the one in use.",
   "hooks": {
     "SessionStart": [
       {
-        "matcher": "startup|resume",
+        "matcher": "startup|resume|clear|compact",
         "hooks": [
           {
             "type": "command",
