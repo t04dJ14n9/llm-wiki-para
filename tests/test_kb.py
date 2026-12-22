@@ -1037,6 +1037,7 @@ class TestProjectLayout(KbCase):
         for text, want in (
             ("- 日期 / 状态：2026-09-21 / accepted。\n- 决定：把范围收敛到客户端的连接处理。后续再看。", "把范围收敛到客户端的连接处理"),
             ("2026-10-20，用户决定。先讨论再实现：问清第二个做法。", "先讨论再实现：问清第二个做法"),
+            ("2026-12-19 · It took " + "very " * 30 + "long. More.", "It took " + "very " * 30 + "long"),
             ("**fact-4 It runs on [a real host](/y.md).** More.", "It runs on a real host"),
             ("第一部分说明了结论是什么，而且足够长到可以单独成句；" + "后面" * 60, "第一部分说明了结论是什么，而且足够长到可以单独成句"),
             ("", "")):
