@@ -35,5 +35,5 @@ generated: {by: "{{agent}}", at: "{{now}}"}
 
 - [Todo](/projects/{{slug}}/todo.md)
 - [Log](/projects/{{slug}}/log.md)
-- [Decisions](/projects/{{slug}}/decisions/index.md)
+- [Decisions](/projects/{{slug}}/decisions.md)
 - [Facts](/projects/{{slug}}/facts.md)

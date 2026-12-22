@@ -6,7 +6,7 @@ easy to get wrong by hand:
 
   init   start a vault, or add what an existing one lacks (never overwrites)
   find   list vaults, search notes, look up a duplicate by key or file hash
-  check  append-only project facts and logs, decision names, frontmatter, reserved files, links, orphan notes and assets, assets outside LFS, stale indexes, stale notes and notes to review
+  check  append-only project facts and logs, project decisions, frontmatter, reserved files, links, orphan notes and assets, assets outside LFS, stale indexes, stale notes and notes to review
   extract  an asset's full text as a resource or project source note
   index  regenerate direct-child indexes throughout the vault
   mv     move or rename a note or folder and rewrite every link to it
@@ -1138,7 +1138,7 @@ def assets_without_lfs(vault: Path, rels: list[str]) -> list[str]:
 
 PROJECT_LOGS = {"facts.md": "Facts"}
 # Project root files that never move into notes/ (see relocated_log_links).
-PROJECT_ROOT_FILES = {"overview.md", "moc.md", "index.md", "facts.md", "todo.md", "log.md"}
+PROJECT_ROOT_FILES = {"overview.md", "moc.md", "index.md", "facts.md", "todo.md", "log.md", "decisions.md"}
 LOG_HEADING_RE = re.compile(r"^#{1,6}(?:[ \t]|$)")
 LOG_DATE_RE = re.compile(r"^## ([0-9]{4}-[0-9]{2}-[0-9]{2})$")
 DECISION_NAME_RE = re.compile(r"^([0-9]{3,})-(.+)\.md$")
@@ -1177,7 +1177,7 @@ def project_changes(vault: Path, staged: bool) -> tuple[dict[str, str], dict[str
             continue
         old = next(fields)
         new = next(fields) if status.startswith("R") else old
-        if Path(old).name in PROJECT_LOGS or (Path(old).name == "log.md" and old.count("/") >= 2):
+        if Path(old).name in PROJECT_LOGS or (Path(old).name in ("log.md", "decisions.md") and old.count("/") >= 2):
             logs[new] = old
         a, b = old.partition("/")[2], new.partition("/")[2]
         # Archive and restore keep the path below the project folder; an archive
@@ -1305,6 +1305,41 @@ def check_entry_order(n: Note, rep: Report, prior_path: str | None,
             rep.err(n.rel, f"append a new entry with a number greater than {highest}")
             return
         highest = number
+
+
+def decision_entries(body: str) -> dict[str, tuple[int, str]]:
+    """Entry label -> (number, text), without what may change later: link targets, and the
+    status and decider on the date line."""
+    found = {}
+    for number, block in project_entries(body):
+        head, _, rest = block.partition("\n")
+        rest = re.sub(r"\A(\s*[0-9]{4}-[0-9]{2}-[0-9]{2}) ·[^\n]*", r"\1", rest)
+        for link in reversed(find_links(rest)):
+            start, end = link.match.span(3)
+            rest = rest[:start] + rest[end:]
+        found.setdefault(head.split()[1], (number, "\n".join([head] + log_lines(rest))))
+    return found
+
+
+def check_decisions(n: Note, rep: Report, prior_path: str | None) -> None:
+    """A project's decisions.md: numbered entries, newest first, and prepend-only against HEAD."""
+    labels = [block.split(None, 2)[1] for _, block in project_entries(n.body)]
+    for label in sorted({x for x in labels if labels.count(x) > 1}):
+        rep.err(n.rel, f"decision number {label} is used twice; numbers are never reused")
+    numbers = [number for number, _ in project_entries(n.body)]
+    if any(a < b for a, b in zip(numbers, numbers[1:])):
+        rep.warn(n.rel, "put the newest decision first: entries go from the highest number down")
+    prior = git(n.vault, "show", "HEAD:" + prior_path) if prior_path else None
+    if not prior or prior.returncode:
+        return
+    old, new = decision_entries(Note(n.vault, n.path, prior.stdout).body), decision_entries(n.body)
+    changed = [label for label, entry in old.items() if new.get(label) != entry]
+    if changed:
+        rep.err(n.rel, "decisions.md is prepend-only: only the status of an earlier decision may change; "
+                       f"missing or edited: {', '.join(changed[:5])}")
+    highest = max((number for number, _ in old.values()), default=0)
+    if any(number <= highest for label, (number, _) in new.items() if label not in old):
+        rep.err(n.rel, f"number a new decision higher than {highest}")
 
 
 def log_lines(text: str) -> list[str]:
@@ -1526,6 +1561,8 @@ def check_vault(vault: Path, *, only: set[str] | None = None, fix: bool = False)
     log_paths, archive_moves = project_changes(vault, staged)
     for current, prior in list(log_paths.items()):
         log = by_rel.get(nfc(current))
+        if Path(prior).name == "decisions.md":
+            continue  # a project may move to one note per decision
         if Path(prior).name == "log.md":
             if not log:
                 # A short log whose links kb.py mv rewrote may not read as a Git rename.
@@ -1606,6 +1643,9 @@ def check_vault(vault: Path, *, only: set[str] | None = None, fix: bool = False)
                 if (top in ("projects", "archives") and n.type and PROJECT_LOGS.get(name) == n.type
                         and not n.is_extract):
                     check_entry_order(n, rep, log_paths.get(n.rel), by_rel, archive_moves)
+                if (top in ("projects", "archives") and name == "decisions.md" and n.type == "Decisions"
+                        and not n.is_extract):
+                    check_decisions(n, rep, log_paths.get(n.rel))
                 st = n.meta.get("status")
                 if st and str(st) not in STATUSES:
                     rep.err(rel, f"status {st!r} is not draft, stable or deprecated (move maturity to x-kb-maturity)")
@@ -1620,6 +1660,8 @@ def check_vault(vault: Path, *, only: set[str] | None = None, fix: bool = False)
                 area = n.meta.get("x-kb-area")
                 if area and str(area) not in area_titles:
                     rep.warn(rel, f"x-kb-area {area!r} is not the title of an Area note")
+                if n.type == "Project" and top == "projects" and not area and area_titles:
+                    rep.warn(rel, "missing x-kb-area: name the area this project belongs to")
                 sb = n.meta.get("superseded_by")
                 if sb and resolve_target(vault, rel, str(sb)) not in existing:
                     rep.err(rel, f"superseded_by points at a missing file: {sb}")
@@ -2338,7 +2380,8 @@ This folder is an llm-wiki-para knowledge vault and an OKF 0.3 bundle. Use the l
 - Keep originals and pasted images in `/assets/`. A source note holds the unedited full text after an `Original:` link. Summarize it in one sentence in `description`. Use `kb.py extract --secondary` for additional files and list their Extract notes in `x-kb-files`.
 - Put analysis, takeaways and recall questions in concept notes that link the source note and cite pages or timestamps.
 - Keep reusable notes in `resources/notes/` and project-specific notes in the project’s `notes/` folder. Use one sibling `moc.md` per collection with subject headings and nested subtopics. Split a section when its direct entries exceed `moc_group_limit` (default 20).
-- A project folder holds `overview.md`, `todo.md` (one nested checkbox list), `log.md` (`## YYYY-MM-DD` headings, newest first, append-only), `decisions/NNN-<slug>.md` (one `type: Decision` note each), `facts.md` (numbered, append-only, new entries last) and `moc.md`.
+- A project folder holds `overview.md`, `todo.md` (one nested checkbox list), `log.md` (`## YYYY-MM-DD` headings, newest first, append-only), `decisions.md` (numbered, newest first), `facts.md` (numbered, append-only, new entries last) and `moc.md`.
+- An area note states a responsibility and the tools for it. Each project names its area in `x-kb-area`; read that area before working on the project.
 - Knowledge stays in `resources/` for life; finished projects and areas move to `archives/<slug>` with `kb.py mv`.
 - Web sources carry `stale_after` (`review_days` in `.wiki/kb.yaml`). `kb.py refresh` rechecks them; after a source changes, reread the notes that list it in `sources` and run `kb.py reviewed <note>`.
 - `kb.py index` lists direct typed notes (including extracts) and subfolders that contain a typed note at any depth. Skip `assets/`, `inbox/`, dot paths and symlinks. Only the root index has OKF frontmatter. Folder rows are bare links with no description.
