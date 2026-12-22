@@ -46,7 +46,17 @@ Cite a record by its number, linking the note: `[decision-4](/projects/<slug>/de
 
 **A decision** opens with a status line, then a blank line and the text:
 
-- **Status line:** `YYYY-MM-DD · status · decided by`. Status is active, proposed, paused, withdrawn or `superseded → [decision-N](<link>)`, in the vault's language. It is in the body because Obsidian doesn't show links in properties. The `status` property follows it: `draft` for proposed, `stable` for active or paused, `deprecated` for withdrawn or superseded.
+- **Status line:** `YYYY-MM-DD · status · decided by`. Status is one of these, in the vault's language. It is in the body because Obsidian doesn't show links in properties. The `status` property follows it.
+
+  | Status line | Chinese vault | `status` |
+  | --- | --- | --- |
+  | active | 有效 | stable |
+  | partly active (say which part changed) | 部分有效 | stable |
+  | paused | 暂停 | stable |
+  | proposed | 提议中 | draft |
+  | `superseded → [decision-N](<link>)` | 已取代 | deprecated |
+  | withdrawn | 已撤销 | deprecated |
+
 - **Text:** what was decided, what was done (with permalinks) and why. When the user decided, quote their own words as the decision's source.
 - **Replacing a decision:** the new note says which one it replaces, and in full or in part. In the old one change only the status line, `status` and `superseded_by`.
 
@@ -56,7 +66,7 @@ The text of a record stays as it was written. `kb.py check` compares it with HEA
 
 ### Single files
 
-Older projects keep all records in `decisions.md` (newest first) and `facts.md` (newest last), each entry a `## N Title` section. Keep adding to those files in that order, never beside a folder, until the user asks to split them:
+Archived projects that have `decisions.md` and `facts.md` keep them. Older active projects also keep all records in `decisions.md` (newest first) and `facts.md` (newest last), each entry a `## N Title` section. Keep adding to those files in that order, never beside a folder, until the user asks to split them:
 
 1. `kb.py split projects/<slug>` writes one note per entry, rewrites every link to the entries across the vault, removes the two files and updates the indexes.
 2. Move any introduction it prints to `overview.md`.
@@ -74,6 +84,8 @@ Templates include project.md, todo.md, decision.md, fact.md, moc.md and report.m
 `kb.py split` also reads files with `### N Title` entries under a `## Entries` heading, which still pass the check.
 
 A `todo.md` split into `## Open` and `## Done` still passes the check. To convert one, remove those two headings and group the milestones under `##` topics; in a short file, raise each milestone to `##` instead. Give a finished milestone with nothing under it a ticked item.
+
+A `task-N` in older text is an entry number from a removed `tasks.md`. Leave it as written, and don't add new ones.
 
 Migrate only when the user asks. Until then a project with `tasks.md` keeps it: open work and dated steps go there, with no `todo.md` or `log.md` beside it.
 
