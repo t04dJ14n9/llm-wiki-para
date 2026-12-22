@@ -5,7 +5,7 @@ description: Read and write the user's knowledge vaults in ~/vaults/<name>/ (OKF
 
 # llm-wiki-para: the knowledge vaults
 
-Vaults live in `~/vaults/<name>/` (`KB_VAULTS_DIR` overrides), one Git repo each. The script is `scripts/kb.py` in this skill's folder; run it with `python3` (`python` on Windows). It is standard library only. Run it, `git` and every command in the references from the vault's root folder; paths in them are relative to it.
+Vaults live in `<root>/<name>/`, one Git repo each, for every root in `VAULT_ROOT` (default `~/vaults`). Code lives outside the vaults, in the roots in `CODE_ROOT`. Either variable can list several folders, separated like `PATH`. The script is `scripts/kb.py` in this skill's folder; run it with `python3` (`python` on Windows). It is standard library only. Run it, `git` and every command in the references from the vault's root folder; paths in them are relative to it.
 
 ```
 kb.py find --vaults                 list vaults and their descriptions
@@ -32,7 +32,7 @@ First match wins: the vault the user names; the vault whose `.wiki/kb.yaml` `rep
 
 Read the vault's `.wiki/kb.yaml`: write notes, titles and descriptions in its `language`, whatever language the chat is in; dates use its `timezone`, or the computer's local time zone when it sets none. For each name under `extensions`, read `../llm-wiki-para-<name>/SKILL.md` beside this skill and follow it; ignore the others.
 
-From anywhere, choose the vault yourself from its root `index.md` description and the current project's identity; ask only when a write could go into the wrong vault. In a Git checkout, resolve `kb.py find --repo` before changing directories. Code lives in ghq; branch worktrees are at `<repo>/.worktree/<branch>`. Read the chosen vault directly for a quick lookup. For a substantial lookup or an authorized durable update, optionally start a subagent at that vault's root if supported, passing the selected vault and project and telling it to read the vault rules and use this skill. Use one writer for a given update; if the host cannot delegate there, follow the same rules directly. Install the KB skill at user level for discovery from unrelated folders; avoid a duplicate project-level install, but keep each vault's own `AGENTS.md`, `index.md`, and `.wiki/kb.yaml`.
+From anywhere, choose the vault yourself from its root `index.md` description and the current project's identity; ask only when a write could go into the wrong vault. In a Git checkout, resolve `kb.py find --repo` before changing directories. Code is at `<CODE_ROOT>/<host>/<path>`, with branch worktrees at `<repo>/.worktree/<branch>` (references/code-repos.md). Read the chosen vault directly for a quick lookup. For a substantial lookup or an authorized durable update, optionally start a subagent at that vault's root if supported, passing the selected vault and project and telling it to read the vault rules and use this skill. Use one writer for a given update; if the host cannot delegate there, follow the same rules directly. Install the KB skill at user level for discovery from unrelated folders; avoid a duplicate project-level install, but keep each vault's own `AGENTS.md`, `index.md`, and `.wiki/kb.yaml`.
 
 ## Before writing
 
@@ -73,7 +73,7 @@ Put **analysis, takeaways and recall questions** in concept notes (`type: Note`)
 - Keep the **original** in `/assets/<slug>.<ext>` (web pages and videos can stay online). The source note holds the full text after an `Original:` line, which ends with `<!-- markdownlint-disable-file -->`, and a blank line. Set `x-kb-extractor` and summarize in `description` alone. Never edit captured text. For additional files use `--secondary` and list the Extract notes in `x-kb-files` (references/conventions.md).
   - any source (paper, book, deck, document, web page, video, image, inbox note): references/ingest.md
   - reading a PDF with the user: references/reading.md
-- **Code:** the vault never holds code. Repos stay in ghq; the vault keeps a Repository card and the durable why. references/code-repos.md has the test for what belongs where.
+- **Code:** the vault never holds code. Repos stay under `CODE_ROOT`; the vault keeps a Repository card and the durable why. references/code-repos.md has the test for what belongs where.
 - **Retire, don't delete:** an outdated note gets `status: deprecated` and `superseded_by: /path/to/new.md`. Finished projects move with `kb.py mv` (references/archive.md).
 - **Recheck, don't guess** (references/conventions.md, Review dates): web sources carry `stale_after`. Run `kb.py refresh` only when the user asks or the vault's rules allow fetching. Any note can be stale and any note can be superseded. When a note changed (a re-captured page, or `kb.py refresh <note> --changed` after a check by hand), reread each note that lists it in `sources`, fix what no longer holds and run `kb.py reviewed <note>`. For a link to a deprecated note, update it to `superseded_by`, or list it in `x-kb-history` when the note is about history.
 - **Moves:** always `kb.py mv`, never a bare `git mv`, so links and companion files follow.

@@ -65,7 +65,8 @@ class KbCase(unittest.TestCase):
             "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": str(self.home / ".gitconfig"),
             "PYTHONUTF8": "1",
         })
-        self.env.pop("CODEX_HOME", None)
+        for key in ("CODEX_HOME", "VAULT_ROOT", "CODE_ROOT"):
+            self.env.pop(key, None)
         (self.home / ".gitconfig").write_text("[init]\n\tdefaultBranch = main\n[protocol \"file\"]\n\tallow = always\n", encoding="utf-8")
 
     def tearDown(self):
@@ -2137,12 +2138,34 @@ class TestFind(KbCase):
     def test_repo_card(self):
         v = self.init()
         self.write(v, "resources/notes/repo-home-lab.md", note("Repository", "Home lab", "Configs for a home network.",
-                   resource="https://github.com/example/home-lab", x_kb_ghq="github.com/example/home-lab"))
-        repo = self.tmp / "ghq/github.com/example/home-lab"
+                   resource="https://github.com/example/home-lab"))
+        repo = self.tmp / "code/github.com/example/home-lab"
         repo.mkdir(parents=True)
         self.git(repo, "init", "-q")
         self.git(repo, "remote", "add", "origin", "git@github.com:example/home-lab.git")
         self.assertIn("repo-home-lab.md", self.kb("find", "--repo", "--vault", "personal", cwd=repo).stdout)
+
+
+class TestVaultRoots(KbCase):
+    def test_vaults_come_from_every_root(self):
+        first, second = self.tmp / "one", self.tmp / "two"
+        self.env["VAULT_ROOT"] = os.pathsep.join([str(first), "", str(self.tmp / "missing"), str(second), str(first)])
+        self.kb("init", "mine", "--description", "Mine.", "--no-commit")
+        self.assertTrue((first / "mine/index.md").is_file())  # a new vault goes in the first root
+        self.kb("init", str(second / "team"), "--description", "Team.", "--no-commit")
+        rows = self.kb("find", "--vaults").stdout.splitlines()
+        self.assertEqual([row.split("\t")[0] for row in rows], ["mine", "team"])
+        self.kb("check", "--vault", "team")
+        self.assertFalse(self.vaults.exists())  # VAULT_ROOT wins over the older KB_VAULTS_DIR
+
+    def test_a_name_in_two_roots_needs_a_path(self):
+        first, second = self.tmp / "one", self.tmp / "two"
+        self.env["VAULT_ROOT"] = os.pathsep.join([str(first), str(second)])
+        for root in (first, second):
+            self.kb("init", str(root / "same"), "--description", root.name, "--no-commit")
+        r = self.kb("check", "--vault", "same", ok=False)
+        self.assertIn("more than one vault is named 'same'", r.stdout + r.stderr)
+        self.kb("check", "--vault", str(second / "same"))
 
 
 class TestSetup(KbCase):
@@ -2172,6 +2195,19 @@ class TestSetup(KbCase):
         self.kb("setup", "--remove", "--yes")
         self.assertEqual(claude.read_text(encoding="utf-8"), "# Mine\nkeep this\n")
         self.assertIn("## Knowledge vaults", self.kb("setup", "--print").stdout)
+
+    def test_block_and_hook_name_every_vault_and_code_root(self):
+        self.assertIn("VAULT_ROOT and CODE_ROOT", self.kb("setup", "--dry-run").stdout)  # neither is set yet
+        self.assertNotIn("CODE_ROOT", self.kb("setup", "--print").stdout)
+        self.env["VAULT_ROOT"] = os.pathsep.join(["~/vaults", str(self.tmp / "team")])
+        self.env["CODE_ROOT"] = os.pathsep.join(["~/code", str(self.tmp / "p4")])
+        block = self.kb("setup", "--print").stdout
+        for shown in ("~/vaults/<name>/", (self.tmp / "team").as_posix() + "/<name>/",
+                      "~/code/<host>/<path>", (self.tmp / "p4").as_posix() + "/<host>/<path>"):
+            self.assertIn(shown, block)
+        self.assertNotIn("not set", self.kb("setup", "--dry-run").stdout)
+        self.init()
+        self.assertIn("~/code/<host>/<path>", self.kb("sync", "--hook").stdout)
 
     def test_gemini_user_gets_gemini_md(self):
         (self.home / ".gemini").mkdir()

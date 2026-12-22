@@ -8,7 +8,7 @@ generated: {by: "{{agent}}", at: "{{now}}"}
 ---
 # {{repo name}}
 
-Find the checkout with `ghq list -p {{repo}}`; worktrees are in `.worktree/<branch>`.
+The checkout is at `<CODE_ROOT>/{{host}}/{{owner}}/{{repo}}`; worktrees are in `.worktree/<branch>`.
 
 ## What it is for
 
