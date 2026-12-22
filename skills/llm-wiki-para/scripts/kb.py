@@ -97,8 +97,6 @@ VSCODE_SETTINGS = {
     # The reverse rule breaks the root nesting group when AGENTS.md is present.
     # Folder listings elsewhere can still fold their sibling Markdown files.
     "explorer.fileNesting.patterns": {"index.md": "*.md", "AGENTS.md": "index.md"},
-    # Lumière opens a folder's index.md when a link points at the folder. Other editors ignore the key.
-    "lumiere.markdown.links.folderNote": "index.md",
     # Search and quick open cover live notes only: no originals, no archive, no tool folders.
     "search.exclude": {f"{ASSETS}/**": True, "archives/**": True, ".obsidian/**": True,
                        ".wiki/**": True, ".vscode/**": True, ".git/**": True},
