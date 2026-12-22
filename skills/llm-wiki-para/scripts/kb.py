@@ -40,7 +40,7 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
-__version__ = "0.6.0"
+__version__ = "0.7.0"
 
 HERE = Path(__file__).resolve().parent
 SKILL_DIR = HERE.parent
@@ -468,6 +468,9 @@ def vault_settings(vault: Path) -> dict:
 # Review dates (issue #12): stale_after, sources and deprecated notes
 
 DEFAULT_REVIEW_DAYS = 90
+DEFAULT_REVIEW_DAYS_SHORT = 30  # news and pricing pages: x-kb-review-days: news or pricing
+SHORT_REVIEW_KINDS = ("news", "pricing")
+REVIEW_DAYS_VALUE = r"never|news|pricing|[1-9][0-9]{0,4}"
 WEB_SOURCE_TYPES = {"Article", "Talk"}
 
 
@@ -578,15 +581,26 @@ def web_resource(n: "Note") -> str | None:
     return res if re.match(r"https?://", res) else None
 
 
+def setting_days(settings: dict, key: str, default: int) -> int:
+    raw = str(settings.get(key, default))
+    return int(raw) if re.fullmatch(r"[1-9][0-9]{0,4}", raw) else default
+
+
 def review_days(n: "Note", settings: dict) -> int | None:
-    """Days until a note is due again: its x-kb-review-days (any note), else review_days for a web source."""
+    """Days until a note is due again.
+
+    x-kb-review-days on any note wins: a number, never, or news / pricing (review_days_short, default 30).
+    Otherwise a web source (an Article or Talk with an http(s) resource) gets review_days (default 90),
+    and every other note, papers and books included, gets no date.
+    """
     own = n.meta.get("x-kb-review-days")
     if own is not None and str(own).strip():
         own = str(own).strip()
+        if own in SHORT_REVIEW_KINDS:
+            return setting_days(settings, "review_days_short", DEFAULT_REVIEW_DAYS_SHORT)
         return None if own == "never" else int(own) if re.fullmatch(r"[1-9][0-9]{0,4}", own) else None
     if n.type in WEB_SOURCE_TYPES and web_resource(n):
-        raw = str(settings.get("review_days", DEFAULT_REVIEW_DAYS))
-        return int(raw) if re.fullmatch(r"[1-9][0-9]{0,4}", raw) else DEFAULT_REVIEW_DAYS
+        return setting_days(settings, "review_days", DEFAULT_REVIEW_DAYS)
     return None
 
 
@@ -829,6 +843,10 @@ def map_limit(settings: dict, rep: Report) -> int:
 def note_description(note: Note) -> str:
     # Keep a bare URL in a captured source's description from creating a second link.
     return re.sub(r"(?<!\S)(?:https?://|www\.)[^\s<>`]+(?<![.,;:!?])", r"`\g<0>`", note.description)
+
+
+def is_archived(rel: str) -> bool:
+    return nfc(rel).startswith("archives/")
 
 
 def record_key(rel: str) -> tuple[str, str, int] | None:
@@ -1116,12 +1134,16 @@ class Report:
     def __init__(self):
         self.errors: list[str] = []
         self.warnings: list[str] = []
+        self.due: list[str] = []  # stale notes: a review queue, listed apart from warnings
 
     def err(self, where: str, msg: str) -> None:
         self.errors.append(f"{where}: {msg}")
 
     def warn(self, where: str, msg: str) -> None:
         self.warnings.append(f"{where}: {msg}")
+
+    def stale(self, where: str, msg: str) -> None:
+        self.due.append(f"{where}: {msg}")
 
 
 def staged_files(vault: Path) -> set[str]:
@@ -1571,17 +1593,23 @@ def fix_filename_titles(notes: list[Note]) -> None:
 
 def check_review_dates(vault: Path, notes: list["Note"], by_rel: dict[str, "Note"], settings: dict,
                        reported, rep: "Report") -> None:
-    """Stale notes, notes derived from a changed source, and citations of deprecated notes (issue #12)."""
-    raw = str(settings.get("review_days", DEFAULT_REVIEW_DAYS))
-    if not re.fullmatch(r"[1-9][0-9]{0,4}", raw):
-        rep.err(".wiki/kb.yaml", "review_days must be a whole number of days")
+    """Stale notes, notes derived from a changed source, and live links to deprecated notes (issue #12).
+
+    Archived notes are no longer kept up to date, so they are never due and never warned.
+    Decision and fact records keep their text as written, so they may cite deprecated notes.
+    """
+    for key, default in (("review_days", DEFAULT_REVIEW_DAYS), ("review_days_short", DEFAULT_REVIEW_DAYS_SHORT)):
+        if not re.fullmatch(r"[1-9][0-9]{0,4}", str(settings.get(key, default))):
+            rep.err(".wiki/kb.yaml", f"{key} must be a whole number of days")
     today = vault_today(vault)
     for n in notes:
         if not n.type or n.error or not reported(n.rel):
             continue
         own = n.meta.get("x-kb-review-days")
-        if own is not None and not re.fullmatch(r"never|[1-9][0-9]{0,4}", str(own).strip()):
-            rep.err(n.rel, "x-kb-review-days must be a whole number of days or never")
+        if own is not None and not re.fullmatch(REVIEW_DAYS_VALUE, str(own).strip()):
+            rep.err(n.rel, "x-kb-review-days must be a whole number of days, news, pricing or never")
+        if is_archived(n.rel):
+            continue
         stale = n.meta.get("stale_after")
         if stale is not None and str(stale).strip():
             day = parse_day(stale)
@@ -1590,7 +1618,7 @@ def check_review_dates(vault: Path, notes: list["Note"], by_rel: dict[str, "Note
             elif day <= today:
                 how = ("kb.py refresh " + n.rel if web_resource(n)
                        else f"check it by hand, then run kb.py refresh {n.rel} --changed or --unchanged")
-                rep.warn(n.rel, f"stale since {day}: {how}")
+                rep.stale(n.rel, f"stale since {day}: {how}")
         if n.meta.get("status") == "deprecated":
             continue
         kept = {resolve_target(vault, n.rel, fm_path_value(m)) for m in re.finditer(
@@ -1608,11 +1636,13 @@ def check_review_dates(vault: Path, notes: list["Note"], by_rel: dict[str, "Note
                 rep.warn(n.rel, f"needs review: source {t} changed on {changed[0]}, {since}; "
                                 f"reread it, then run kb.py reviewed {n.rel}")
             cited.append(t)
+        if record_key(n.rel):
+            continue  # a record's text stays as written, so it may cite superseded notes and records
         cited += [resolve_target(vault, n.rel, ln.split()[0]) for ln in find_links(n.text) if not ln.external]
         warned = set()
         for t in cited:
             tn = by_rel.get(t or "")
-            if tn and tn.meta.get("status") == "deprecated" and t not in warned and t not in kept and not record_key(t):
+            if tn and tn.meta.get("status") == "deprecated" and t not in warned and t not in kept:
                 warned.add(t)
                 sb = tn.meta.get("superseded_by")
                 rep.warn(n.rel, f"cites deprecated {t}" + (f" (superseded by {sb})" if sb else "")
@@ -2055,7 +2085,10 @@ def cmd_check(args) -> int:
     if not args.quiet:
         for w in rep.warnings:
             out(f"warning {w}")
-    out(f"{len(rep.errors)} error(s), {len(rep.warnings)} warning(s)")
+        for d in rep.due:
+            out(f"due     {d}")
+    out(f"{len(rep.errors)} error(s), {len(rep.warnings)} warning(s)"
+        + (f", {len(rep.due)} due for a recheck" if rep.due else ""))
     rc = 1 if rep.errors else 0
     if args.okf or args.okf_raw:
         rc = max(rc, run_okf(vault, args.quiet, raw=args.okf_raw))
@@ -2693,7 +2726,7 @@ This folder is an llm-wiki-para knowledge vault and an OKF 0.3 bundle. Use the l
 - A project folder holds `overview.md`, `todo.md` (checkboxes under a `##` heading per topic, open and done together; finished items stay, ticked), `log.md` (`## YYYY-MM-DD` headings, newest first, append-only), `decisions/` and `facts/` (one numbered note per decision and per fact, `NNN-<title>.md`; recorded text never changes, a correction is a new note) and `moc.md`.
 - An area note states a responsibility and the tools for it. Each project names its area in `x-kb-area`; read that area before working on the project.
 - Knowledge stays in `resources/` for life; finished projects and areas move to `archives/<slug>` with `kb.py mv`.
-- Web sources carry `stale_after` (`review_days` in `.wiki/kb.yaml`). `kb.py refresh` rechecks them; after a source changes, reread the notes that list it in `sources` and run `kb.py reviewed <note>`.
+- Web sources carry `stale_after` (`review_days` in `.wiki/kb.yaml`; news and pricing pages use `review_days_short` with `x-kb-review-days: news` or `pricing`). `kb.py refresh` rechecks them; after a source changes, reread the notes that list it in `sources` and run `kb.py reviewed <note>`. When a claim flipped, write a new note and set the old one to `status: deprecated` with `superseded_by`. Archived notes are left as they are.
 - `kb.py index` writes every `index.md`, a flat list of the folder's direct children. Never edit one by hand; change the note's `description` instead. Subject headings belong in maps.
 - Save with one Git commit per change: `<verb>(<scope>): <what changed>`, verbs ingest, note, decide, fact, task, link, archive, fix. Never push unless asked.
 """
@@ -2705,6 +2738,7 @@ repo_hosts: [{hosts}]
 extensions: [{extensions}]
 moc_group_limit: 20
 review_days: 90
+review_days_short: 30
 """
 
 ROOT_INDEX = """---
@@ -3319,7 +3353,7 @@ def cmd_refresh(args) -> int:
     else:
         picked = []
         for n in notes:
-            if not n.type or n.error:
+            if not n.type or n.error or is_archived(n.rel):
                 continue
             stale = parse_day(n.meta.get("stale_after"))
             never_checked = web_resource(n) and not n.meta.get("x-kb-text-sha256") and review_days(n, settings)
