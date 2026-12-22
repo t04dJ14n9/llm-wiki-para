@@ -6,12 +6,14 @@ easy to get wrong by hand:
 
   init   start a vault, or add what an existing one lacks (never overwrites)
   find   list vaults, search notes, look up a duplicate by key or file hash
-  check  append-only project facts and logs, decision names, frontmatter, reserved files, links, orphan notes and assets, assets outside LFS, stale indexes
+  check  append-only project facts and logs, decision names, frontmatter, reserved files, links, orphan notes and assets, assets outside LFS, stale indexes, stale notes and notes to review
   extract  an asset's full text as a resource or project source note
   index  regenerate direct-child indexes throughout the vault
   mv     move or rename a note or folder and rewrite every link to it
   sync   fetch every vault and fast-forward the ones that are behind
   setup  add or remove the kb block in the user-level agent instructions
+  refresh  refetch due web sources and report which notes need review (the only network use)
+  reviewed record that notes were reread after a source changed
   log    print Git history in OKF log.md shape
 
 Python standard library only, so it runs on Linux, macOS and Windows.
@@ -23,6 +25,8 @@ import concurrent.futures
 import datetime
 import difflib
 import hashlib
+import html.parser
+import http.client
 import json
 import os
 import re
@@ -31,6 +35,7 @@ import subprocess
 import sys
 import time
 import unicodedata
+import urllib.request
 from pathlib import Path
 from urllib.parse import quote, unquote
 
@@ -441,6 +446,104 @@ def vault_settings(vault: Path) -> dict:
         return parse_frontmatter(read(p))
     except ValueError:
         return {}
+
+
+# ---------------------------------------------------------------------------
+# Review dates (issue #12): stale_after, sources and deprecated notes
+
+DEFAULT_REVIEW_DAYS = 90
+WEB_SOURCE_TYPES = {"Article", "Talk"}
+
+
+def parse_day(value) -> datetime.date | None:
+    """The calendar date at the start of a YAML date or an RFC 3339 timestamp."""
+    m = re.match(r"\s*['\"]?(\d{4}-\d{2}-\d{2})", str(value or ""))
+    if not m:
+        return None
+    try:
+        return datetime.date.fromisoformat(m.group(1))
+    except ValueError:
+        return None
+
+
+def vault_today(vault: Path) -> datetime.date:
+    """Today in the vault's `timezone` from .wiki/kb.yaml, else the computer's."""
+    name = vault_settings(vault).get("timezone")
+    if name:
+        try:
+            from zoneinfo import ZoneInfo
+            return datetime.datetime.now(ZoneInfo(str(name))).date()
+        except Exception:  # unknown zone or no tz database
+            pass
+    return datetime.date.today()
+
+
+def fm_block(fm: str, key: str) -> str:
+    """The raw text of one top-level frontmatter key, continuation lines included."""
+    m = re.search(rf"(?m)^{re.escape(key)}[ \t]*:[^\n]*(?:\n[ \t]+[^\n]*)*", fm or "")
+    return m.group(0) if m else ""
+
+
+def note_fm(n: "Note") -> str:
+    try:
+        return split_frontmatter(n.text)[0] or ""
+    except ValueError:
+        return ""
+
+
+def source_targets(n: "Note") -> list[str]:
+    """Vault paths that a note's `sources` names as resources (OKF 5.1 derivation edges), of any type."""
+    found = []
+    block = fm_block(note_fm(n), "sources")
+    for m in re.finditer(r"resource\s*:\s*(['\"]?)(/[^'\"\s,}\]#]+)", block):
+        target = resolve_target(n.vault, n.rel, m.group(2))
+        if target and target not in found:
+            found.append(target)
+    return found
+
+
+def last_review(n: "Note") -> datetime.date | None:
+    """The latest of x-kb-reviewed, generated.at and the verified dates."""
+    fm = note_fm(n)
+    days = [parse_day(n.meta.get("x-kb-reviewed"))]
+    days += [parse_day(m.group(1)) for m in re.finditer(r"\bat\s*:\s*([^,}\n]+)", fm_block(fm, "generated"))]
+    days += [parse_day(m.group(1)) for m in re.finditer(r"\bat\s*:\s*([^,}\n]+)", fm_block(fm, "verified"))]
+    days = [d for d in days if d]
+    return max(days) if days else None
+
+
+def web_resource(n: "Note") -> str | None:
+    res = str(n.meta.get("resource") or "").strip()
+    return res if re.match(r"https?://", res) else None
+
+
+def review_days(n: "Note", settings: dict) -> int | None:
+    """Days until a note is due again: its x-kb-review-days (any note), else review_days for a web source."""
+    own = n.meta.get("x-kb-review-days")
+    if own is not None and str(own).strip():
+        own = str(own).strip()
+        return None if own == "never" else int(own) if re.fullmatch(r"[1-9][0-9]{0,4}", own) else None
+    if n.type in WEB_SOURCE_TYPES and web_resource(n):
+        raw = str(settings.get("review_days", DEFAULT_REVIEW_DAYS))
+        return int(raw) if re.fullmatch(r"[1-9][0-9]{0,4}", raw) else DEFAULT_REVIEW_DAYS
+    return None
+
+
+def set_fm_keys(text: str, values: dict[str, str | None]) -> str:
+    """Set, add (at the end) or remove (None) top-level frontmatter scalars, leaving the rest as written."""
+    fm, body = split_frontmatter(text)
+    if fm is None:
+        raise ValueError("no frontmatter")
+    for key, value in values.items():
+        pattern = rf"(?m)^{re.escape(key)}[ \t]*:[^\n]*(?:\n[ \t]+[^\n]*)*\n?"
+        if value is None:
+            fm = re.sub(pattern, "", fm, count=1).rstrip("\n")
+        elif re.search(pattern, fm):
+            fm = re.sub(pattern, lambda _: f"{key}: {value}\n", fm, count=1).rstrip("\n")
+        else:
+            fm = fm.rstrip("\n") + f"\n{key}: {value}"
+    prefix = "\ufeff" if text.startswith("\ufeff") else ""
+    return f"{prefix}---\n{fm}\n---\n{body}"
 
 
 def vault_description(vault: Path) -> str:
@@ -1252,6 +1355,55 @@ def fix_filename_titles(notes: list[Note]) -> None:
         out(f"updated metadata in {n.rel}")
 
 
+def check_review_dates(vault: Path, notes: list["Note"], by_rel: dict[str, "Note"], settings: dict,
+                       reported, rep: "Report") -> None:
+    """Stale notes, notes derived from a changed source, and citations of deprecated notes (issue #12)."""
+    raw = str(settings.get("review_days", DEFAULT_REVIEW_DAYS))
+    if not re.fullmatch(r"[1-9][0-9]{0,4}", raw):
+        rep.err(".wiki/kb.yaml", "review_days must be a whole number of days")
+    today = vault_today(vault)
+    for n in notes:
+        if not n.type or n.error or not reported(n.rel):
+            continue
+        own = n.meta.get("x-kb-review-days")
+        if own is not None and not re.fullmatch(r"never|[1-9][0-9]{0,4}", str(own).strip()):
+            rep.err(n.rel, "x-kb-review-days must be a whole number of days or never")
+        stale = n.meta.get("stale_after")
+        if stale is not None and str(stale).strip():
+            day = parse_day(stale)
+            if day is None:
+                rep.warn(n.rel, f"stale_after does not parse, so the note counts as stale: {stale}")
+            elif day <= today:
+                how = ("kb.py refresh " + n.rel if web_resource(n)
+                       else f"check it by hand, then run kb.py refresh {n.rel} --changed or --unchanged")
+                rep.warn(n.rel, f"stale since {day}: {how}")
+        if n.meta.get("status") == "deprecated":
+            continue
+        kept = {resolve_target(vault, n.rel, m.group(2)) for m in re.finditer(
+            r"(['\"]?)(/[^'\"\s,\]]+)", fm_block(note_fm(n), "x-kb-history").partition(":")[2])}
+        reviewed = last_review(n)
+        cited = []
+        for t in source_targets(n):
+            src = by_rel.get(t)
+            if not src:
+                continue
+            changed = parse_day(src.meta.get("x-kb-changed"))
+            if changed and (reviewed is None or changed > reviewed):
+                since = f"after this note's last review on {reviewed}" if reviewed else "and this note has no review date"
+                rep.warn(n.rel, f"needs review: source {t} changed on {changed}, {since}; "
+                                f"reread it, then run kb.py reviewed {n.rel}")
+            cited.append(t)
+        cited += [resolve_target(vault, n.rel, ln.split()[0]) for ln in find_links(n.text) if not ln.external]
+        warned = set()
+        for t in cited:
+            tn = by_rel.get(t or "")
+            if tn and tn.meta.get("status") == "deprecated" and t not in warned and t not in kept:
+                warned.add(t)
+                sb = tn.meta.get("superseded_by")
+                rep.warn(n.rel, f"cites deprecated {t}" + (f" (superseded by {sb})" if sb else "")
+                         + "; update the link, or list it in x-kb-history if the note is about history")
+
+
 def check_vault(vault: Path, *, only: set[str] | None = None, fix: bool = False) -> Report:
     rep = Report()
     staged = only is not None and in_git(vault)
@@ -1504,18 +1656,7 @@ def check_vault(vault: Path, *, only: set[str] | None = None, fix: bool = False)
         if rel.endswith(".md") and reported(rel):
             rep.warn(rel, "Markdown in /assets: move it to resources/notes/ as a source note")
 
-    # Notes that cite a deprecated note.
-    for n in notes:
-        if not n.type or not reported(n.rel):
-            continue
-        for ln in find_links(n.text):
-            if ln.external:
-                continue
-            t = resolve_target(vault, n.rel, ln.split()[0])
-            tn = by_rel.get(t or "")
-            if tn and tn.meta.get("status") == "deprecated" and n.meta.get("status") != "deprecated":
-                sb = tn.meta.get("superseded_by")
-                rep.warn(n.rel, f"cites deprecated {t}" + (f" (superseded by {sb})" if sb else ""))
+    check_review_dates(vault, notes, by_rel, settings, reported, rep)
 
     if fix:
         if fixed_files:
@@ -2138,6 +2279,7 @@ This folder is an llm-wiki-para knowledge vault and an OKF 0.3 bundle. Use the l
 - Keep reusable notes in `resources/notes/` and project-specific notes in the project’s `notes/` folder. Use one sibling `moc.md` per collection with subject headings and nested subtopics. Split a section when its direct entries exceed `moc_group_limit` (default 20).
 - A project folder holds `overview.md`, `todo.md` (one nested checkbox list), `log.md` (`## YYYY-MM-DD` headings, newest first, append-only), `decisions/NNN-<slug>.md` (one `type: Decision` note each), `facts.md` (numbered, append-only, new entries last) and `moc.md`.
 - Knowledge stays in `resources/` for life; finished projects and areas move to `archives/<slug>` with `kb.py mv`.
+- Web sources carry `stale_after` (`review_days` in `.wiki/kb.yaml`). `kb.py refresh` rechecks them; after a source changes, reread the notes that list it in `sources` and run `kb.py reviewed <note>`.
 - `kb.py index` lists direct typed notes (including extracts) and subfolders that contain a typed note at any depth. Skip `assets/`, `inbox/`, dot paths and symlinks. Only the root index has OKF frontmatter. Folder rows are bare links with no description.
 - Keep indexes flat. List folder links first, then linked filenames without the final `.md` and their descriptions in filename order. Only maps use `##` topics and nested headings. Omit repeated H1s and generator comments.
 - Save with one Git commit per change: `<verb>(<scope>): <what changed>`, verbs ingest, note, decide, fact, task, link, archive, fix. Never push unless asked.
@@ -2149,6 +2291,7 @@ language: {language}
 repo_hosts: [{hosts}]
 extensions: [{extensions}]
 moc_group_limit: 20
+review_days: 90
 """
 
 ROOT_INDEX = """---
@@ -2630,6 +2773,135 @@ def cmd_sync(args) -> int:
 # log
 
 
+# --------------------------------------------------------------------------
+# refresh and reviewed (issue #12). refresh is the only command that uses the network.
+
+class _TextOnly(html.parser.HTMLParser):
+    SKIP = {"script", "style", "noscript", "template", "svg", "head"}
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts: list[str] = []
+        self.depth = 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in self.SKIP:
+            self.depth += 1
+
+    def handle_endtag(self, tag):
+        if tag in self.SKIP and self.depth:
+            self.depth -= 1
+
+    def handle_data(self, data):
+        if not self.depth:
+            self.parts.append(data)
+
+
+def page_text(raw: bytes, content_type: str) -> str:
+    """The readable text of a fetched page, whitespace collapsed, so markup changes don't count."""
+    charset = re.search(r"charset=([\w-]+)", content_type or "")
+    text = raw.decode(charset.group(1) if charset else "utf-8", errors="replace")
+    if "html" in (content_type or "").lower() or re.match(r"\s*<(?:!doctype|html)", text, re.I):
+        parser = _TextOnly()
+        parser.feed(text)
+        parser.close()
+        text = " ".join(parser.parts)
+    return " ".join(unicodedata.normalize("NFC", text).split())
+
+
+def fetch_text(url: str, timeout: float = 20) -> str:
+    req = urllib.request.Request(url, headers={"User-Agent": "llm-wiki-para kb.py refresh",
+                                               "Accept": "text/html,text/plain;q=0.9,*/*;q=0.5"})
+    with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 (http and https only, checked by the caller)
+        return page_text(resp.read(10_000_000), resp.headers.get("Content-Type", ""))
+
+
+def derived_from(notes: list["Note"], rel: str) -> list[str]:
+    return sorted(n.rel for n in notes if rel in source_targets(n))
+
+
+def cmd_refresh(args) -> int:
+    vault = resolve_vault(args.vault)
+    settings = vault_settings(vault)
+    today = vault_today(vault)
+    notes = load_notes(vault)
+    by_rel = {nfc(n.rel): n for n in notes}
+    if args.paths:
+        picked = []
+        for raw in args.paths:
+            rel = nfc(raw.lstrip("/"))
+            if rel not in by_rel:
+                raise SystemExit(f"kb: no such note: {raw}")
+            picked.append(by_rel[rel])
+    else:
+        picked = []
+        for n in notes:
+            if not n.type or n.error:
+                continue
+            stale = parse_day(n.meta.get("stale_after"))
+            never_checked = web_resource(n) and not n.meta.get("x-kb-text-sha256") and review_days(n, settings)
+            if (stale and stale <= today) or (n.meta.get("stale_after") and not stale) or never_checked:
+                picked.append(n)
+    if (args.changed or args.unchanged) and not args.paths:
+        raise SystemExit("kb: --changed and --unchanged record a check by hand; name the notes you checked")
+    failed = 0
+    for n in picked:
+        days = review_days(n, settings)
+        values: dict[str, str | None] = {
+            "x-kb-checked": f'"{today.isoformat()}"',
+            "stale_after": f'"{(today + datetime.timedelta(days=days)).isoformat()}"' if days else None,
+        }
+        url = web_resource(n)
+        if args.changed or args.unchanged:
+            # Any note, checked by hand: record the outcome the user or agent reported.
+            verdict = "changed" if args.changed else "unchanged"
+        elif not url:
+            out(f"{n.rel}: no http(s) resource to fetch; check it by hand, then run "
+                f"kb.py refresh {n.rel} --changed or --unchanged")
+            continue
+        else:
+            try:
+                text = fetch_text(url)
+            except (OSError, ValueError, http.client.HTTPException) as exc:
+                reason = getattr(exc, "code", None) or getattr(exc, "reason", None) or exc
+                out(f"{n.rel}: could not fetch {url} ({reason}); left as it was")
+                failed += 1
+                continue
+            digest = hashlib.sha256(text.encode("utf-8")).hexdigest()
+            old = str(n.meta.get("x-kb-text-sha256") or "").strip()
+            values["x-kb-text-sha256"] = digest
+            verdict = "first check, text recorded" if not old else "unchanged" if old == digest else "changed"
+        if verdict == "changed":
+            values["x-kb-changed"] = f'"{today.isoformat()}"'
+        due = f", next check {values['stale_after'].strip(chr(34))}" if values["stale_after"] else ", no next check"
+        out(f"{n.rel}: {verdict}{due}")
+        if verdict == "changed":
+            if url and not args.changed:
+                out("  re-capture the page into this note the way it was captured (references/ingest.md)")
+            for dep in derived_from(notes, nfc(n.rel)):
+                out(f"  needs review: {dep}")
+        if not args.dry_run:
+            write(n.path, set_fm_keys(n.text, values))
+    if not picked:
+        out("nothing is due")
+    return 1 if failed else 0
+
+
+def cmd_reviewed(args) -> int:
+    vault = resolve_vault(args.vault)
+    today = vault_today(vault)
+    for raw in args.paths:
+        p = vault / nfc(raw.lstrip("/"))
+        if not p.is_file():
+            raise SystemExit(f"kb: no such note: {raw}")
+        n = Note(vault, p)
+        if n.error or not n.type:
+            raise SystemExit(f"kb: {n.rel} is not a note with frontmatter")
+        write(p, set_fm_keys(n.text, {"x-kb-reviewed": f'"{today.isoformat()}"'}))
+        out(f"{n.rel}: reviewed {today}")
+    return 0
+
+
 def cmd_log(args) -> int:
     vault = resolve_vault(args.vault)
     if not in_git(vault):
@@ -2763,6 +3035,21 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--dry-run", action="store_true", help="only show the change")
     p.add_argument("--print", action="store_true", help="print the block, e.g. to paste into Cursor's User Rules")
     p.set_defaults(func=cmd_setup)
+
+    p = sub.add_parser("refresh", help="refetch due web sources and report which notes need review")
+    p.add_argument("paths", nargs="*", help="notes to check now (default: every due source)")
+    p.add_argument("--due", action="store_true", help="every source whose stale_after has passed, and unchecked web sources (the default)")
+    p.add_argument("--dry-run", action="store_true", help="report without writing")
+    hand = p.add_mutually_exclusive_group()
+    hand.add_argument("--changed", action="store_true", help="record that the named notes were checked by hand and changed")
+    hand.add_argument("--unchanged", action="store_true", help="record that the named notes were checked by hand and still hold")
+    vault_arg(p)
+    p.set_defaults(func=cmd_refresh)
+
+    p = sub.add_parser("reviewed", help="record that notes were reread after a source changed")
+    p.add_argument("paths", nargs="+")
+    vault_arg(p)
+    p.set_defaults(func=cmd_reviewed)
 
     p = sub.add_parser("log", help="Git history as OKF log.md")
     p.add_argument("path", nargs="?")
