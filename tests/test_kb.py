@@ -1149,6 +1149,26 @@ class TestIndex(KbCase):
         self.assertIn("hand-written", result.stdout + result.stderr)
         self.assertIn("Keep this content.", page.read_text(encoding="utf-8"))
 
+    @unittest.skipUnless(HAS_GIT, "needs git")
+    def test_index_leaves_out_what_git_ignores(self):
+        v = self.init()
+        self.write(v, "areas/shared.md", note("Area", "Shared", "In Git."))
+        self.write(v, "areas/private.md", note("Area", "Private", "Only here."))
+        self.write(v, "daily/2026-12-22.md", note("Daily", "2026-12-22", "Only here."))
+        listing = self.write(v, "daily/index.md", "- [old](/daily/old.md)\n")
+        with (v / ".gitignore").open("a", encoding="utf-8") as fh:
+            fh.write("/daily/\n/areas/private.md\n")
+        self.kb("index", cwd=v)
+        self.assertNotIn("daily/", (v / "index.md").read_text(encoding="utf-8"))
+        self.assertEqual((v / "areas/index.md").read_text(encoding="utf-8"), "- [shared](/areas/shared.md) - In Git.\n")
+        self.assertEqual(listing.read_text(encoding="utf-8"), "- [old](/daily/old.md)\n")
+        self.kb("index", "--check", cwd=v)
+        self.assertNotIn("index is stale", self.kb("check", cwd=v, ok=None).stdout)
+        # A file Git tracks stays listed even when a pattern matches it.
+        self.git(v, "add", "-f", "areas/private.md")
+        self.kb("index", cwd=v)
+        self.assertIn("/areas/private.md", (v / "areas/index.md").read_text(encoding="utf-8"))
+
     def test_index_requires_a_string_type_but_accepts_quoted_numbers(self):
         v = self.init()
         for i, kind in enumerate(("42", "0.25", "TRUE", "FALSE")):
