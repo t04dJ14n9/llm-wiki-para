@@ -40,7 +40,6 @@ Init merges these keys into `.vscode/settings.json` and leaves any value already
   "explorer.fileNesting.enabled": true,
   "explorer.fileNesting.expand": false,
   "explorer.fileNesting.patterns": { "index.md": "*.md", "AGENTS.md": "index.md" },
-  "lumiere.markdown.links.folderNote": "index.md",
   "search.exclude": { "assets/**": true, "archives/**": true, ".obsidian/**": true,
                       ".wiki/**": true, ".vscode/**": true, ".git/**": true }
 }
@@ -49,6 +48,6 @@ Init merges these keys into `.vscode/settings.json` and leaves any value already
 - In VS Code Explorer, the reverse nesting rule keeps `AGENTS.md`, `index.md` and `README.md` visible together at the root. If an existing workspace hides the root index with the conditional `files.exclude` rule for `index.md` next to `AGENTS.md`, remove that one exclusion.
 - Inside a notes folder, expand `index.md` to see the other Markdown files. PDFs, images and folders remain separate. The nesting exception matches a sibling `AGENTS.md` by name, so keep that rules file at the root.
 - If nesting is disabled or a custom nesting rule conflicts with the root layout, `init` keeps your values.
-- With the folder-note setting, link to a project folder such as `/projects/reading/` to open its index. Generated links point directly to `/projects/reading/index.md` so other editors can follow them. To open a specific map, link to it directly, for example `/resources/moc.md`.
+- In Lumière, a link to a project folder such as `/projects/reading/` opens its index with no setting (Lumière opens a folder's `index.md` by default). Generated links point directly to `/projects/reading/index.md` so other editors can follow them. To open a specific map, link to it directly, for example `/resources/moc.md`.
 - **Search:** search and quick open cover live notes only. Originals in `/assets/`, archived projects and areas, and tool folders stay out. `search.exclude` only lists folders to skip, so `inbox/` stays searchable for drops waiting to be ingested. To find an archived note or an original, turn off "Use Exclude Settings and Ignore Files" (the gear icon) in the search panel.
 - **Optional:** `"explorer.sortOrder": "filesFirst"` lists `index.md` above a folder's subfolders. llm-wiki-para doesn't set it, since it changes every folder's order. `files.watcherExclude` is not set either, so the explorer still shows new attachments as they land.

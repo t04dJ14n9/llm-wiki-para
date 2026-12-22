@@ -135,7 +135,7 @@ class TestInit(KbCase):
         self.assertEqual(vs["explorer.fileNesting.patterns"], {"index.md": "*.md", "AGENTS.md": "index.md"})
         self.assertNotIn("files.exclude", vs)
         self.assertIs(vs["explorer.fileNesting.expand"], False)
-        self.assertEqual(vs["lumiere.markdown.links.folderNote"], "index.md")
+        self.assertNotIn("lumiere.markdown.links.folderNote", vs)
         self.assertTrue(vs["search.exclude"]["assets/**"])
         self.assertTrue(vs["search.exclude"][".obsidian/**"])
         self.assertTrue(vs["search.exclude"]["archives/**"])
@@ -220,14 +220,14 @@ class TestInit(KbCase):
             "editor.wordWrap": "on",
             "explorer.fileNesting.patterns": {"index.md": "log.md"},
             "search.exclude": {"node_modules": True},
-            "lumiere.markdown.links.folderNote": "overview.md",
+            "lumiere.markdown.links.folderNote": "_index.md",
         }))
         self.kb("init", "work", "--description", "Work.")
         vs = json.loads((v / ".vscode/settings.json").read_text(encoding="utf-8"))
         self.assertEqual(vs["editor.wordWrap"], "on")
         self.assertEqual(vs["explorer.fileNesting.patterns"], {"index.md": "log.md"})  # theirs stays
         self.assertNotIn("files.exclude", vs)
-        self.assertEqual(vs["lumiere.markdown.links.folderNote"], "overview.md")  # theirs stays
+        self.assertEqual(vs["lumiere.markdown.links.folderNote"], "_index.md")  # theirs stays
         self.assertTrue(vs["explorer.fileNesting.enabled"])
         self.assertEqual(vs["search.exclude"], {"node_modules": True, "assets/**": True, "archives/**": True,
                                                 ".obsidian/**": True, ".wiki/**": True, ".vscode/**": True,
