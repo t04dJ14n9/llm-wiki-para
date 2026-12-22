@@ -166,6 +166,8 @@ kb.py index [--check]
 kb.py mv <from> <to>
 kb.py sync [--vault v] [--hook] [--format cursor]
 kb.py log [path] [--since 7.days]
+kb.py refresh [note...] [--dry-run] [--changed | --unchanged]
+kb.py reviewed <note>...
 kb.py init <name> [...]
 kb.py hash <file>
 kb.py extract /assets/<file> [--type TYPE | --secondary] [--title TITLE]

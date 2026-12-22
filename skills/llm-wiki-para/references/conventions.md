@@ -71,6 +71,11 @@ The [folder rule in issue #6](https://github.com/t04dJ14n9/llm-wiki-para/issues/
 | `x-kb-sha256`, `x-kb-pages` | hash of the original file and page count when known |
 | `x-kb-extractor` | tool that captured the text, on every source and secondary extract |
 | `x-kb-files` | additional files, each with its Extract note path, original file SHA-256 and role |
+| `stale_after` | date after which the note should be checked again (OKF 5.5), on any note. `kb.py refresh` sets it on web sources; set it to today to recheck one early |
+| `x-kb-review-days` | days between checks of this note, or `never`; on a web source it overrides `review_days` in `.wiki/kb.yaml` (default 90) |
+| `x-kb-text-sha256`, `x-kb-checked`, `x-kb-changed` | written by `kb.py refresh`: hash of the page's text, date of the last check, time the note last changed |
+| `x-kb-reviewed` | time the note was last reread against its sources (`kb.py reviewed`) |
+| `x-kb-history` | deprecated notes this note cites on purpose, as history: `[/path/old.md]` |
 
 Keys of llm-wiki-para's own start with `x-kb-`. Keep every key you didn't add; change only the ones you mean to.
 
@@ -84,6 +89,17 @@ For a second file run `kb.py extract /assets/<slug>-2.pdf --secondary`. This wri
 x-kb-files:
   - { file: /resources/notes/example-2.pdf.md, sha256: <hash of example-2.pdf>, role: extract }
 ```
+
+## Review dates
+
+Any note can say when it should be checked again in `stale_after` (OKF 5.5). Stale means check again, not wrong. Nothing here depends on a note's type, only on how notes are related. Papers and books get no date by default. A web page, document or video page (an Article or Talk with an `http(s)` `resource`) is due `review_days` after its capture or last check. `review_days` is in `.wiki/kb.yaml` and defaults to 90, and `x-kb-review-days` on the note overrides it.
+
+- `kb.py refresh` fetches each due source, compares the page's text (not its HTML) with the hash recorded last time and moves `stale_after` forward. It never rewrites captured text. When the text changed, it sets `x-kb-changed` and lists the notes that name the source in `sources`. Re-capture the page as references/ingest.md says. A fetch that fails changes nothing, so the source stays stale. `refresh` is the only command that uses the network; `check` and the pre-commit hook stay offline.
+- A note without a URL, of any type, is checked by hand: reread it, then run `kb.py refresh <note> --changed` or `--unchanged` to record the outcome. `--changed` sets `x-kb-changed` like a changed page does.
+- `kb.py check` warns about stale notes. It gives a "needs review" warning on any note whose `sources` names a note that changed after the note's last review. The last review is the latest of `x-kb-reviewed`, `generated.at` and `verified`. The warning is computed each time, never stored as a status. Reread the note against the source, fix it if needed, then run `kb.py reviewed <note>`.
+- A plain body link is not a dependency, so it never triggers a needs-review warning.
+- Any note that links to a deprecated note, or names it in `sources`, gets a warning that names its `superseded_by`. This includes decisions and `facts.md`. Update the link, or keep it and list the old note in `x-kb-history` when the note is about history. A project's `log.md` has no frontmatter and isn't a note, so it is never warned.
+- To recheck a source early, set its `stale_after` to today.
 
 ## Reading the OKF report
 

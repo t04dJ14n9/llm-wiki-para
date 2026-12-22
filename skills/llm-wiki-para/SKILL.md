@@ -19,6 +19,8 @@ kb.py index [--check]               update folder indexes or preview changes and
 kb.py mv <from> <to>                move or rename, with every link (and /assets/<slug>.* and its extracts when a source note is renamed)
 kb.py sync [--vault v]              fetch and fast-forward only; never merges or pushes
 kb.py log [path] [--since 7.days]   history from Git, in OKF log.md shape
+kb.py refresh [note...] [--dry-run]  refetch due web sources (--changed/--unchanged records a check by hand); lists notes to review; only command that fetches
+kb.py reviewed <note>...            record that a note was reread after its source changed
 kb.py init <name> [--lang zh-CN]    start a vault or add what it lacks (references/init.md)
 kb.py hash <file>                   SHA-256 for x-kb-sha256
 kb.py setup                         the user-level line (shows the diff, asks)
@@ -73,6 +75,7 @@ Put **analysis, takeaways and recall questions** in concept notes (`type: Note`)
   - reading a PDF with the user: references/reading.md
 - **Code:** the vault never holds code. Repos stay in ghq; the vault keeps a Repository card and the durable why. references/code-repos.md has the test for what belongs where.
 - **Retire, don't delete:** an outdated note gets `status: deprecated` and `superseded_by: /path/to/new.md`. Finished projects move with `kb.py mv` (references/archive.md).
+- **Recheck, don't guess** (references/conventions.md, Review dates): web sources carry `stale_after`. Run `kb.py refresh` only when the user asks or the vault's rules allow fetching. Any note can be stale and any note can be superseded. When a note changed (a re-captured page, or `kb.py refresh <note> --changed` after a check by hand), reread each note that lists it in `sources`, fix what no longer holds and run `kb.py reviewed <note>`. For a link to a deprecated note, update it to `superseded_by`, or list it in `x-kb-history` when the note is about history.
 - **Moves:** always `kb.py mv`, never a bare `git mv`, so links and companion files follow.
 
 ## Save
