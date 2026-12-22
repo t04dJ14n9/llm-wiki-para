@@ -62,7 +62,7 @@ Cite a record by its number, linking the note: `[decision-4](/projects/<slug>/de
 
 **A fact** says what happened, what it changes, and the evidence, with the date in `x-kb-found`. To correct one, write a new fact that links it. A fact that matters beyond the project becomes a note in `resources/notes/`.
 
-The text of a record stays as it was written. `kb.py check` compares it with HEAD (`--staged`: the staged version) and errors when a record is missing or its text changed; a decision's status line, link targets, footnote definitions and descriptions may change. It also errors on another file name, a wrong `type` and a duplicate number. A record can cite a deprecated one without a warning.
+The text of a record stays as it was written. `kb.py check` compares it with HEAD (`--staged`: the staged version) and errors when a record is missing or its text changed; a decision's status line, link targets, footnote definitions and descriptions may change. It also errors on another file name, a wrong `type` and a duplicate number. A record can cite a deprecated note or record without a warning. A live note that still links to a replaced record is warned, so point it at the new one.
 
 ### Single files
 
