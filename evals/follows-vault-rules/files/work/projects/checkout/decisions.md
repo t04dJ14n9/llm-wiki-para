@@ -4,7 +4,7 @@ title: "Checkout · Decisions"
 description: "Decisions of the checkout project."
 status: stable
 ---
-### 1 Deploy during the day
+## 1 Deploy during the day
 
 2026-12-01 · active · Sam
 

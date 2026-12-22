@@ -15,8 +15,6 @@
     "default": true,
     // Obsidian shows single line breaks, so prose is not hard-wrapped.
     "MD013": false,
-    // decisions.md holds only its ### entries, right after the frontmatter title.
-    "MD001": { "front_matter_title": "" },
     // A note has its title in frontmatter and again as its one H1.
     "MD025": { "front_matter_title": "" },
     // The same heading may repeat under different parents ("Example" in each section).
