@@ -8,7 +8,7 @@
       "name": "llm-wiki-para",
       "source": "./",
       "description": "Lightweight knowledge base construction skill: OKF 0.3 vaults in Git with PARA + maps, one full-text note per source and passage links into PDFs. Compatible with Obsidian; best with the Lumière VS Code extension.",
-      "version": "0.5.1"
+      "version": "0.5.2"
     }
   ]
 }
