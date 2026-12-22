@@ -40,7 +40,7 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
-__version__ = "0.5.0"
+__version__ = "0.5.1"
 
 HERE = Path(__file__).resolve().parent
 SKILL_DIR = HERE.parent
@@ -2190,7 +2190,7 @@ def record_name(number: int, title: str, policy: str) -> str:
     return f"{number:03d}-{name.rstrip(' .-')}"
 
 
-RECORD_DATE_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}[\s，,:：]*")
+RECORD_DATE_RE = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}[\s，,:：·]*")
 RECORD_LABEL_RE = re.compile(r"^(?:决定|结论|现象|Decision)\s*[:：]\s*")
 RECORD_META_RE = re.compile(r"^(?:日期|状态|关联|依据|来源|决定来源|Date|Status|Related|Source)\b[^:：]{0,8}[:：]")
 
@@ -2212,12 +2212,13 @@ def record_summary(text: str) -> str:
                  for part in re.split(r"(?<=[。！？])|(?<=[.!?])\s", RECORD_LABEL_RE.sub("", line))]
     sentences = [part for part in sentences if part]
     first = next((part for part in sentences if len(part) >= 12), sentences[0] if sentences else "")
-    if len(first) <= 100:
+    limit = 100 if re.search(r"[\u3400-\u9fff]", first) else 200  # a Chinese character says more than a letter
+    if len(first) <= limit:
         return first
-    if (cut := first.rfind("；", 20, 100)) > 0:
+    if (cut := first.rfind("；", 20, limit)) > 0:
         return first[:cut]
-    cut = max(first.rfind(mark, 40, 98) for mark in "，、,; ")
-    return first[:cut if cut > 0 else 98].rstrip("，、,; ") + "…"
+    cut = max(first.rfind(mark, 40, limit - 2) for mark in "，、,; ")
+    return first[:cut if cut > 0 else limit - 2].rstrip("，、,; ") + "…"
 
 
 def source_items(fm: str) -> dict[str, str]:
