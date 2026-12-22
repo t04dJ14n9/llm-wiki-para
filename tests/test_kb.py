@@ -348,7 +348,7 @@ class TestProjectLogOrder(KbCase):
         self.kb("check", "--vault", "personal")
         for name in ("tasks", "facts", "decisions"):
             self.write(v, f"archives/a/{name}.md", note(name.title(), name, "Log.", "### 3 Last\n\n### 1 First"))
-        # Only facts.md keeps numbered entries; old tasks.md and decisions.md are ordinary notes.
+        # facts.md puts new entries last, decisions.md first; an old tasks.md is an ordinary note.
         out = self.kb("check", "--vault", "personal", ok=False).stdout
         self.assertEqual(out.count("ascending number"), 1)
         self.assertIn("archives/a/facts.md: put project entries", out)
@@ -623,6 +623,97 @@ class TestReviewDates(KbCase):
         self.assertIn("projects/p/decisions/001-a.md: needs review: source resources/notes/concept.md",
                       self.kb("check", "--vault", "personal", ok=None).stdout)
         self.assertIn("name the notes", self.kb("refresh", "--changed", "--vault", "personal", ok=False).stderr)
+
+
+class TestDecisionsFile(KbCase):
+    """decisions.md: numbered, newest first, prepend-only except for the status."""
+
+    PATH = "projects/p/decisions.md"
+    OLD = ("### 2 Use YAML\n\n2026-12-20 · active · me\n\nSee [A](/resources/notes/a.md).\n\n"
+           "### 1 Use text\n\n2026-12-19 · active · me\n\nPlain.\n")
+
+    def put(self, v, entries, tail=""):
+        self.write(v, self.PATH, note("Decisions", "P · Decisions", "Decisions.", f"## Entries\n\n{entries}{tail}"))
+        self.kb("index", "--vault", "personal")
+
+    def start(self):
+        v = self.init()
+        self.write(v, "projects/p/overview.md", note("Project", "P", "P.", "[d](/projects/p/decisions.md)"))
+        for name in ("a", "b"):
+            self.write(v, f"resources/notes/{name}.md", note("Note", name, "N."))
+        self.put(v, self.OLD, "\n[^x]: Source.\n")
+        self.git(v, "add", "-A")
+        self.git(v, "commit", "-qm", "old", "--no-verify")
+        return v
+
+    def out(self, v, *args):
+        return self.kb("check", "--vault", "personal", *args, ok=None).stdout
+
+    def test_order_and_numbers_without_history(self):
+        v = self.init()
+        self.put(v, "### 1 A\n\nA.\n\n### 2 B\n\nB.\n")
+        out = self.kb("check", "--vault", "personal").stdout  # a warning, so the check still passes
+        self.assertIn(f"{self.PATH}: put the newest decision first", out)
+        self.put(v, "### 2 B\n\nB.\n\n### 1 A\n\nA.\n")
+        self.assertNotIn(self.PATH, "\n".join(x for x in self.out(v).splitlines() if "decision" in x and "newest" in x))
+        self.put(v, "### 2 B\n\nB.\n\n### 2 A\n\nA.\n")
+        self.assertIn("decision number 2 is used twice", self.kb("check", "--vault", "personal", ok=False).stdout)
+
+    @unittest.skipUnless(HAS_GIT, "needs git")
+    def test_prepend_and_status_change_pass(self):
+        v = self.start()
+        new = "### 3 Use TOML\n\n2026-12-21 · active · me\n\nReplaces decision-2.\n\n"
+        changed = self.OLD.replace("2026-12-20 · active · me", "2026-12-20 · superseded → [decision-3](#3-use-toml) · me")
+        for text in (new + self.OLD, new + changed, new + changed.replace("notes/a.md", "notes/b.md")):
+            self.put(v, text, "\n[^x]: Source.\n[^y]: Another.\n")
+            self.assertNotIn("prepend-only", self.out(v), text)
+            self.git(v, "add", "-A")
+            self.assertNotIn("prepend-only", self.out(v, "--staged"), text)
+        # Reversing an oldest-first file moves whole entries and changes none.
+        two, one = self.OLD.split("### 1")
+        self.put(v, "### 1" + one + "\n" + two)
+        self.assertNotIn("prepend-only", self.out(v))
+
+    @unittest.skipUnless(HAS_GIT, "needs git")
+    def test_edits_removals_and_low_numbers_fail(self):
+        v = self.start()
+        for text in (self.OLD.replace("Plain.", "Fancy."), self.OLD.replace("Use text", "Use prose"),
+                     self.OLD.replace("2026-12-19", "2026-12-18"), self.OLD.replace("[A]", "[B]"),
+                     self.OLD.split("### 1")[0]):
+            self.put(v, text)
+            self.assertIn("decisions.md is prepend-only", self.out(v), text)
+            self.git(v, "add", "-A")
+            self.assertIn("decisions.md is prepend-only", self.out(v, "--staged"), text)
+        self.put(v, "### 0 Early\n\nNo.\n\n" + self.OLD)
+        self.assertIn("number a new decision higher than 2", self.out(v))
+
+    @unittest.skipUnless(HAS_GIT, "needs git")
+    def test_archiving_keeps_history(self):
+        v = self.start()
+        self.kb("mv", "projects/p", "archives/p", "--vault", "personal")
+        self.kb("index", "--vault", "personal")
+        self.git(v, "add", "-A")
+        self.assertNotIn("prepend-only", self.out(v, "--staged"))
+        p = v / "archives/p/decisions.md"
+        p.write_text(p.read_text(encoding="utf-8").replace("Plain.", "Fancy."), encoding="utf-8")
+        self.git(v, "add", "-A")
+        self.assertIn("archives/p/decisions.md: decisions.md is prepend-only", self.out(v, "--staged"))
+
+
+class TestProjectArea(KbCase):
+    def test_project_without_area_is_warned_once_the_vault_has_areas(self):
+        v = self.init()
+        self.write(v, "projects/p/overview.md", note("Project", "P", "P."))
+        self.write(v, "archives/q/overview.md", note("Project", "Q", "Q."))
+        self.kb("index", "--vault", "personal")
+        self.assertNotIn("missing x-kb-area", self.kb("check", "--vault", "personal").stdout)
+        self.write(v, "areas/a.md", note("Area", "A", "A."))
+        self.kb("index", "--vault", "personal")
+        out = self.kb("check", "--vault", "personal").stdout
+        self.assertIn("projects/p/overview.md: missing x-kb-area", out)
+        self.assertNotIn("archives/q/overview.md: missing x-kb-area", out)
+        self.write(v, "projects/p/overview.md", note("Project", "P", "P.", x_kb_area="A"))
+        self.assertNotIn("missing x-kb-area", self.kb("check", "--vault", "personal").stdout)
 
 
 class TestProjectLayout(KbCase):
@@ -2950,10 +3041,9 @@ class TestRepoLayout(unittest.TestCase):
                 if word.startswith("references/"):
                     self.assertTrue((refs.parent / word.strip(".,)`")).is_file(), word)
         for t in ("note", "moc", "paper", "book", "article", "talk", "repository", "project", "extract",
-                  "todo", "decision", "facts", "area", "report"):
+                  "todo", "decisions", "decision", "facts", "area", "report"):
             self.assertTrue((ROOT / "skills/llm-wiki-para/templates" / f"{t}.md").is_file(), t)
-        for t in ("tasks", "decisions"):
-            self.assertFalse((ROOT / "skills/llm-wiki-para/templates" / f"{t}.md").exists(), t)
+        self.assertFalse((ROOT / "skills/llm-wiki-para/templates/tasks.md").exists())
         json.loads((ROOT / "skills/llm-wiki-para/clipper/kb-web-page.json").read_text(encoding="utf-8"))
         for skill in ("obsidian-markdown", "okf-generate", "okf-consume"):
             for f in ("LICENSE", "NOTICE.md"):

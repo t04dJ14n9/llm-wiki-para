@@ -1,6 +1,6 @@
 ---
 name: llm-wiki-para
-description: Read and write the user's knowledge vaults in ~/vaults/<name>/ (OKF 0.3 bundles kept in Git). Use when the user asks about their projects, decisions, notes or past reading; when something durable is settled (a decision and its reason, a lesson, a how-to, a paper's takeaway); when they drop a paper, book, web page, video or slide deck to ingest; when reading a PDF with them; or to start, check, archive in or sync a vault.
+description: Read and write the user's knowledge vaults in ~/vaults/<name>/ (OKF 0.3 bundles kept in Git). Use when the user asks about their projects, decisions, notes or past reading; when something durable is settled (a decision and its reason, a lesson, a how-to, a paper's takeaway); when they drop a paper, book, web page, video or slide deck to ingest; when reading a PDF with them; or to start, check, review, archive in or sync a vault.
 ---
 
 # llm-wiki-para: the knowledge vaults
@@ -40,11 +40,17 @@ If no session hook already reported a sync this session, run `kb.py sync --vault
 
 ## Find a note
 
+Start narrow, and never read a large index, map or decision file whole:
+
+1. **Recent work:** `kb.py log --since 14.days`, then the project's `log.md`.
+2. **By subject, through the map:** list the headings of `resources/moc.md` or the project's `moc.md` (`rg -n '^#' <map>`), read only the section that fits, then open its notes.
+3. **By words:** `kb.py find`, then `rg` for bodies.
+
 - **Browse by folder** from the root `index.md`. Each index body is a flat list of direct children without headings. List folders first, then typed notes by ascending NFC-normalized filename. Use the filename without the final `.md` as the link label, followed by the description. A folder gets an index and a row in its parent when it contains a Markdown file with a nonempty `type` at any depth. Typed maps and extracts count. Skip untyped files, `index.md`, `log.md`, dot paths, symlinks, `assets/` and `inbox/`.
 - **Browse by subject** in `resources/moc.md` or a project’s `moc.md`. Use `##` topics and nested subtopics. Maps and indexes omit the repeated H1 and generator comment. Map links define membership.
 - **In VS Code**, keep `AGENTS.md`, `README.md` and `index.md` visible together. Fold notes under their folder’s index. VSCodian’s Projects view offers the shared map, project overviews, maps and logs, with archives collapsed. Follow the maps to individual notes.
 
-Use `kb.py find` for filenames, titles and descriptions across the vault, `rg` for bodies and `kb.py log --since 7.days` for recent changes. Before creating a note, check its map or project for existing coverage. For exact quotes or numbers, read and cite the source note. Use okf-consume for questions about trust, verification or staleness and for other OKF bundles.
+Before creating a note, check its map or project for existing coverage. For exact quotes or numbers, read and cite the source note. Use okf-consume for questions about trust, verification or staleness and for other OKF bundles.
 
 ## Write
 
@@ -61,10 +67,10 @@ Each note is an OKF 0.3 concept, so the okf-generate skill's Rules apply to ever
 
 Put **analysis, takeaways and recall questions** in concept notes (`type: Note`). Link the source note and cite claims with a page (`[p. 4](/assets/<slug>.pdf#page=4)`), heading or timestamp. For other claims use a `[^id]` footnote whose `id` is in `sources`.
 
-- **Where:** Reusable concepts and sources go in `resources/notes/`. Project-specific reports, sources, settings, measurements and examples go in `projects/<slug>/notes/`. Keep `overview.md`, `todo.md`, `log.md`, `decisions/` and `facts.md` at the project root (references/projects.md). Link shared knowledge from projects. Keep one idea or source per note.
+- **Where:** Reusable concepts and sources go in `resources/notes/`. Project-specific reports, sources, settings, measurements and examples go in `projects/<slug>/notes/`. Keep `overview.md`, `todo.md`, `log.md`, `decisions.md` and `facts.md` at the project root (references/projects.md). Link shared knowledge from projects. Keep one idea or source per note.
 - **Maps:** Use one `moc.md` beside each `notes/` folder, including archived projects. Split a topic by subject once it exceeds 20 direct entries. Set `moc_group_limit` in `.wiki/kb.yaml` to change that warning threshold. See [maps](references/conventions.md#maps).
-- **Areas and inbox:** `areas/<slug>.md` describes a long-term responsibility, its standards, maps and review cadence. Projects name their area in `x-kb-area`. Leave drops in `inbox/` untouched until filing them. Checks and cleanups skip them.
-- **Project records** (references/projects.md): open work in `todo.md`, one nested checkbox list. What was done goes at the top of `log.md` under today's `## YYYY-MM-DD`; never edit an earlier line. Each decision is its own `decisions/NNN-<slug>.md` note; a replaced one becomes `deprecated` with `superseded_by`. `facts.md` is append-only: new numbered entries last, earlier entries intact.
+- **Areas and inbox:** `areas/<slug>.md` describes a long-term responsibility, its standards, and the skills, MCP servers, codebases and external sources to use for it (references/conventions.md, Areas). Every project names its area in `x-kb-area`. Before working on a project, read its area and use the tools listed there. Leave drops in `inbox/` untouched until filing them. Checks and cleanups skip them.
+- **Project records** (references/projects.md): open work in `todo.md`, one nested checkbox list. What was done goes at the top of `log.md` under today's `## YYYY-MM-DD`; never edit an earlier line. Decisions are numbered entries in `decisions.md`, newest first: add a new one at the top, and change only the status of an earlier one. `facts.md` is append-only: new numbered entries last, earlier entries intact.
 - **Templates:** use `templates/<type>.md` from this skill, unless the vault has `.wiki/templates/<type>.md`, which wins. Fill every `{{...}}` and drop lines you have nothing for.
 - **Frontmatter:** `type`, `title`, `description` (one sentence), `status` (draft, stable or deprecated), `sources` for claims in authored notes, and `generated: {by: <agent>/<model>, at: <RFC 3339 time with offset, e.g. 2026-12-17T08:30:00+08:00>}` on notes you wrote; a link or formatting repair keeps the existing `generated`. Put `title` and `description` in double quotes. Add `verified: [{by: <human from .wiki/kb.yaml>, at: <now>}]` only when the user tells you they checked the note. `../okf-generate/references/frontmatter.md` lists every OKF field.
 - **Links:** Markdown links from the vault root, with `.md`: `[FlashAttention-3](/resources/notes/flashattention-3.md)`, `[p. 4](/assets/flashattention-3.pdf#page=4)`. Spaces as `%20`. No wikilinks. Heading anchors use the GitHub slug. A link to a PDF names a quoted passage on a page, or just the page, and the notes that link a PDF are its backlinks: references/conventions.md, Links between notes and PDFs.
@@ -73,6 +79,7 @@ Put **analysis, takeaways and recall questions** in concept notes (`type: Note`)
 - Keep the **original** in `/assets/<slug>.<ext>` (web pages and videos can stay online). The source note holds the full text after an `Original:` line, which ends with `<!-- markdownlint-disable-file -->`, and a blank line. Set `x-kb-extractor` and summarize in `description` alone. Never edit captured text. For additional files use `--secondary` and list the Extract notes in `x-kb-files` (references/conventions.md).
   - any source (paper, book, deck, document, web page, video, image, inbox note): references/ingest.md
   - reading a PDF with the user: references/reading.md
+- **Content review**, only when the user asks: contradictions, outdated claims, missing notes and gaps. references/content-review.md
 - **Code:** the vault never holds code. Repos stay under `CODE_ROOT`; the vault keeps a Repository card and the durable why. references/code-repos.md has the test for what belongs where.
 - **Retire, don't delete:** an outdated note gets `status: deprecated` and `superseded_by: /path/to/new.md`. Finished projects move with `kb.py mv` (references/archive.md).
 - **Recheck, don't guess** (references/conventions.md, Review dates): web sources carry `stale_after`. Run `kb.py refresh` only when the user asks or the vault's rules allow fetching. Any note can be stale and any note can be superseded. When a note changed (a re-captured page, or `kb.py refresh <note> --changed` after a check by hand), reread each note that lists it in `sources`, fix what no longer holds and run `kb.py reviewed <note>`. For a link to a deprecated note, update it to `superseded_by`, or list it in `x-kb-history` when the note is about history.

@@ -9,7 +9,7 @@
   inbox/              drops waiting to be ingested (no type needed)
   assets/             every attachment, flat: pasted images, each source's original named after its note (Git LFS)
   daily/              YYYY-MM-DD.md (llm-wiki-para-daily extension)
-  projects/<slug>/    overview.md, todo.md, log.md, decisions/, facts.md, moc.md
+  projects/<slug>/    overview.md, todo.md, log.md, decisions.md, facts.md, moc.md
     notes/            project-specific reports, sources and supporting notes
   areas/<slug>.md     one note per responsibility
   resources/moc.md    shared map of content (type: MOC)
@@ -54,13 +54,13 @@ The [folder rule in issue #6](https://github.com/t04dJ14n9/llm-wiki-para/issues/
 
 1. Keep any root introduction in `README.md`. Move handwritten material out of lower indexes and keep a copy until reviewed. Redirect links to former index headings or retiring indexes to the relevant file or map topic.
 2. Run `kb.py index --check` and review the planned additions, changes and removals. Then run `kb.py index`. It rebuilds the root listing, restores intermediate indexes leading to typed notes and drops any sentence after a folder link. Move a folder sentence you want to keep into a note in that folder first.
-3. Run `kb.py check` and review the changes. Then then run `kb.py index --check` and `kb.py check --okf`. Search across folders with `kb.py find <words>` for filenames, titles and descriptions or `rg` for text.
+3. Run `kb.py check` and review the changes. Then run `kb.py index --check` and `kb.py check --okf`. Search across folders with `kb.py find <words>` for filenames, titles and descriptions or `rg` for text.
 
 ## Frontmatter
 
 | Key | Value |
 | --- | --- |
-| `type` | Note, MOC, Project, Area, Paper, Book, Article, Talk, Repository, Daily, Report, Todo, Decision, Facts, Extract |
+| `type` | Note, MOC, Project, Area, Paper, Book, Article, Talk, Repository, Daily, Report, Todo, Decisions, Decision, Facts, Extract |
 | `title` | readable name by default, exact filename without the final `.md` when `titles: filename` is set |
 | `description` | one sentence; index lines, maps and `kb.py find` show it |
 | `status` | draft, stable or deprecated (old seed-to-evergreen scales go in `x-kb-maturity`) |
@@ -89,6 +89,15 @@ For a second file run `kb.py extract /assets/<slug>-2.pdf --secondary`. This wri
 x-kb-files:
   - { file: /resources/notes/example-2.pdf.md, sha256: <hash of example-2.pdf>, role: extract }
 ```
+
+## Areas
+
+`areas/<name>.md` describes one lasting responsibility and what an agent needs to work on it. Template: area.md.
+
+- **Scope:** what the area is responsible for, and what belongs to another area.
+- **Standards:** what good looks like, with a way to check it.
+- **Tools and sources:** the skills, MCP servers, codebases and external sources to use, each with what it is for. Link a codebase's Repository card and a tool's how-to note instead of copying them. Say how to get access, and never write a password, token or key. List what really is available: check a skill or server name before adding it.
+- **Projects** name their area in `x-kb-area` and link it in Related, so an area doesn't list its projects by hand. `kb.py check` warns when a project in a vault with areas names none.
 
 ## Review dates
 
@@ -169,7 +178,7 @@ To read a link, split its fragment at the first `:~:`: the part before is the PD
 | --- | --- |
 | ingest | a new source note and its original |
 | note | a new or changed concept note or map |
-| decide | a decision note in a project's decisions/ |
+| decide | an entry in a project's decisions.md |
 | fact | a project's findings |
 | task | todo items added or ticked, log entries |
 | link | maps, Related sections, link fixes |
