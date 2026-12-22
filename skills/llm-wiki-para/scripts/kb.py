@@ -1156,19 +1156,38 @@ LOG_DATE_RE = re.compile(r"^## ([0-9]{4}-[0-9]{2}-[0-9]{2})$")
 DECISION_NAME_RE = re.compile(r"^([0-9]{3,})-(.+)\.md$")
 ASCII_SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 # Legacy subdivisions (8a, 8b-2) stay with their original number.
-ENTRY_HEADING = re.compile(r"^###[ \t]+([0-9]+)(?:[a-z](?:-[0-9]+[a-z]?)?)?[ \t]+\S.*$", re.M)
+# An entry is a ## heading. Older files use ### under a "## Entries" heading.
+ENTRY_HEADING = re.compile(r"^(###?)[ \t]+([0-9]+)(?:[a-z](?:-[0-9]+[a-z]?)?)?[ \t]+\S.*$", re.M)
 
 
 def project_entries(body: str) -> list[tuple[int, str]]:
-    """Numbered entry blocks, excluding the preamble and trailing footnote definitions."""
+    """Numbered entry blocks, excluding the preamble and trailing footnote definitions.
+
+    Blocks from a ### file come back with every heading one level up, so that moving a
+    file from ### to ## entries changes no entry.
+    """
     spans = code_mask(body)
     headings = [m for m in ENTRY_HEADING.finditer(body) if not in_spans(m.start(), spans)]
     if not headings:
         return []
+    level = min(m[1] for m in headings)
+    if level == "###":
+        body = re.sub(r"^#(?=##+[ \t])", lambda m: m[0] if in_spans(m.start(), spans) else "", body, flags=re.M)
+        return project_entries(body)
+    headings = [m for m in headings if m[1] == level]
     end = next((m.start() for m in re.finditer(r"^\[\^[^\]\n]+\]:", body, re.M)
                 if m.start() > headings[-1].start() and not in_spans(m.start(), spans)), len(body))
     stops = [m.start() for m in headings[1:]] + [end]
-    return [(int(m[1]), body[m.start():stop].rstrip("\n")) for m, stop in zip(headings, stops)]
+    return [(int(m[2]), body[m.start():stop].rstrip("\n")) for m, stop in zip(headings, stops)]
+
+
+def check_entry_level(n: Note, rep: Report) -> None:
+    """A new entry added as ### to a file of ## entries would be read as part of its neighbor."""
+    spans = code_mask(n.body)
+    found = [(m[1], int(m[2])) for m in ENTRY_HEADING.finditer(n.body) if not in_spans(m.start(), spans)]
+    numbers = [number for level, number in found if level == "##"]
+    if numbers and ("###", max(numbers) + 1) in found:
+        rep.err(n.rel, f"write entry {max(numbers) + 1} with a ## heading, like the other entries")
 
 
 def project_changes(vault: Path, staged: bool) -> tuple[dict[str, str], dict[str, str]]:
@@ -1284,6 +1303,7 @@ def migrated_entry(old: Note, before: str, new: Note, after: str, by_rel: dict[s
 def check_entry_order(n: Note, rep: Report, prior_path: str | None,
                       by_rel: dict[str, Note], moves: dict[str, str]) -> None:
     """Require append-only project history, including when checking the staged snapshot."""
+    check_entry_level(n, rep)
     entries = project_entries(n.body)
     if any(a[0] > b[0] for a, b in zip(entries, entries[1:])):
         rep.err(n.rel, "put project entries in ascending number order and append new entries last")
@@ -1335,6 +1355,7 @@ def decision_entries(body: str) -> dict[str, tuple[int, str]]:
 
 def check_decisions(n: Note, rep: Report, prior_path: str | None) -> None:
     """A project's decisions.md: numbered entries, newest first, and prepend-only against HEAD."""
+    check_entry_level(n, rep)
     labels = [block.split(None, 2)[1] for _, block in project_entries(n.body)]
     for label in sorted({x for x in labels if labels.count(x) > 1}):
         rep.err(n.rel, f"decision number {label} is used twice; numbers are never reused")
@@ -2392,7 +2413,7 @@ This folder is an llm-wiki-para knowledge vault and an OKF 0.3 bundle. Use the l
 - Keep originals and pasted images in `/assets/`. A source note holds the unedited full text after an `Original:` link. Summarize it in one sentence in `description`. Use `kb.py extract --secondary` for additional files and list their Extract notes in `x-kb-files`.
 - Put analysis, takeaways and recall questions in concept notes that link the source note and cite pages or timestamps.
 - Keep reusable notes in `resources/notes/` and project-specific notes in the project’s `notes/` folder. Use one sibling `moc.md` per collection with subject headings and nested subtopics. Split a section when its direct entries exceed `moc_group_limit` (default 20).
-- A project folder holds `overview.md`, `todo.md` (checkboxes under a `###` heading per milestone, in `## Open` and `## Done`; finished items stay, ticked), `log.md` (`## YYYY-MM-DD` headings, newest first, append-only), `decisions.md` (only the numbered decisions, newest first), `facts.md` (numbered, append-only, new entries last) and `moc.md`.
+- A project folder holds `overview.md`, `todo.md` (checkboxes under a `###` heading per milestone, in `## Open` and `## Done`; finished items stay, ticked), `log.md` (`## YYYY-MM-DD` headings, newest first, append-only), `decisions.md` (only `## N Title` entries, newest first), `facts.md` (`## N Title` entries, append-only, new ones last) and `moc.md`.
 - An area note states a responsibility and the tools for it. Each project names its area in `x-kb-area`; read that area before working on the project.
 - Knowledge stays in `resources/` for life; finished projects and areas move to `archives/<slug>` with `kb.py mv`.
 - Web sources carry `stale_after` (`review_days` in `.wiki/kb.yaml`). `kb.py refresh` rechecks them; after a source changes, reread the notes that list it in `sources` and run `kb.py reviewed <note>`.

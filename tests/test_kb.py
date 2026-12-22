@@ -652,16 +652,46 @@ class TestDecisionsFile(KbCase):
     def test_file_with_only_entries(self):
         v = self.init()
         self.write(v, "projects/p/overview.md", note("Project", "P", "P.", "[d](/projects/p/decisions.md)"))
-        old = "### 1 A\n\n2026-12-20 · active · me\n\nA.\n"
+        old = "## 1 A\n\n2026-12-20 · active · me\n\nA.\n"
         self.write(v, self.PATH, note("Decisions", "P · Decisions", "Decisions.", old))
         self.kb("index", "--vault", "personal")
         self.git(v, "add", "-A")
         self.git(v, "commit", "-qm", "old", "--no-verify")
-        new = "### 2 B\n\n2026-12-21 · active · me\n\nB.\n\n"
+        new = "## 2 B\n\n2026-12-21 · active · me\n\nB.\n\n"
         self.write(v, self.PATH, note("Decisions", "P · Decisions", "Decisions.", new + old))
         self.assertIn("0 error(s)", self.out(v))
         self.write(v, self.PATH, note("Decisions", "P · Decisions", "Decisions.", new + old.replace("\nA.\n", "\nChanged.\n")))
         self.assertNotIn("0 error(s)", self.out(v))
+
+    def test_entries_may_move_up_one_level(self):
+        v = self.init()
+        self.write(v, "projects/p/overview.md", note("Project", "P", "P.", "[d](/projects/p/decisions.md) [f](/projects/p/facts.md)"))
+        code = "```sh\n### 9 not a heading\n```\n"
+        old = f"### 2 B\n\n2026-12-20 · active · me\n\n#### Why\n\n{code}\n### 1 A\n\n2026-12-19 · active · me\n\nA.\n"
+        new = f"## 2 B\n\n2026-12-20 · active · me\n\n### Why\n\n{code}\n## 1 A\n\n2026-12-19 · active · me\n\nA.\n"
+        facts = "### 1 X\n\n2026-12-19 X.\n\n#### Data\n\nD.\n\n### 2 Y\n\n2026-12-20 Y.\n"
+        up = "## 1 X\n\n2026-12-19 X.\n\n### Data\n\nD.\n\n## 2 Y\n\n2026-12-20 Y.\n"
+
+        def put(decisions, found):
+            self.write(v, self.PATH, note("Decisions", "P · Decisions", "Decisions.", decisions))
+            self.write(v, "projects/p/facts.md", note("Facts", "P · Facts", "Facts.", found))
+            self.kb("index", "--vault", "personal")
+
+        put("## Entries\n\n" + old, "## Entries\n\n" + facts)
+        self.git(v, "add", "-A")
+        self.git(v, "commit", "-qm", "old", "--no-verify")
+        put(new, up)
+        self.assertIn("0 error(s)", self.out(v))
+        put("## 3 C\n\n2026-12-21 · active · me\n\nC.\n\n" + new, up + "\n## 3 Z\n\n2026-12-21 Z.\n")
+        self.assertIn("0 error(s)", self.out(v))
+        put(new.replace("\nA.\n", "\nChanged.\n"), up)
+        self.assertIn("missing or edited: 1", self.out(v))
+        put(new, up.replace("D.", "E."))
+        self.assertIn("append-only", self.out(v))
+        put("### 3 C\n\n2026-12-21 · active · me\n\nC.\n\n" + new, up)
+        self.assertIn("write entry 3 with a ## heading", self.out(v))
+        put(new, up + "\n### 3 Z\n\n2026-12-21 Z.\n")
+        self.assertIn("write entry 3 with a ## heading", self.out(v))
 
     def test_order_and_numbers_without_history(self):
         v = self.init()

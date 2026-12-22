@@ -38,7 +38,7 @@ Add today's entries at the top, or a bullet under today's heading. Never edit or
 
 ## decisions.md
 
-One file per project, **newest first**. The file holds only the decisions, one section each, right after the frontmatter: no introduction, count, `## Entries` heading or hand-written index, which all go out of date. Add a new decision at the top as `### N Title`, numbered with the highest number plus one and never reused. Cite one as decision-N, linking its heading: `[decision-4](/projects/<slug>/decisions.md#4-use-markdown)`. Don't retitle an entry once something links to it.
+One file per project, **newest first**. The file holds only the decisions, one section each, right after the frontmatter: no introduction, count, `## Entries` heading or hand-written index, which all go out of date. Add a new decision at the top as `## N Title`, numbered with the highest number plus one and never reused. Cite one as decision-N, linking its heading: `[decision-4](/projects/<slug>/decisions.md#4-use-markdown)`. Don't retitle an entry once something links to it.
 
 - **Date line**, right under the heading: `YYYY-MM-DD · status · decided by`. Status is active, proposed, paused, withdrawn or `superseded → decision-N`, in the vault's language.
 - **Body:** what was decided, what was done (with permalinks) and why. When the user decided, quote their own words as the decision's source.
@@ -46,13 +46,13 @@ One file per project, **newest first**. The file holds only the decisions, one s
 
 `kb.py check` compares the file with HEAD (`--staged`: the staged version). It errors when an earlier entry is missing or edited beyond its status and link targets, or when a number is reused, and warns when entries aren't newest first.
 
-**In a long file**, don't read it whole: list the `###` headings, then read the entries you need and check their status.
+**In a long file**, don't read it whole: list the `##` headings, then read the entries you need and check their status.
 
 **One note per decision** is an option for a project whose decisions each need their own sources and status, instead of `decisions.md`, never beside it: `decisions/NNN-<slug>.md` from templates/decision.md, with `x-kb-decided` and `x-kb-decided-by` in frontmatter. The number has three digits. A proposed decision is `draft`, an active one `stable`, a superseded or withdrawn one `deprecated` with `superseded_by`. `kb.py check` errors on another name, a missing `type: Decision` and a duplicate number. An existing `decisions/` folder can stay.
 
 ## facts.md
 
-Append new entries **last** under `## Entries` or its localized equivalent, before trailing footnote definitions, as `### N Title`, numbered with the highest number plus one and never reused. Keep existing headings, numbers, dates and text intact; record a correction in a new entry that links the original. Cite an entry as fact-N, linking its heading: `[fact-4](/projects/<slug>/facts.md#4-sync_ahead-was-silently-off-in-play)`. Don't retitle an entry once something links to it.
+Append new entries **last**, before trailing footnote definitions, as `## N Title`, numbered with the highest number plus one and never reused. There is no `## Entries` heading; a short note before the first entry may say which code version the facts were checked against. Keep existing headings, numbers, dates and text intact; record a correction in a new entry that links the original. Cite an entry as fact-N, linking its heading: `[fact-4](/projects/<slug>/facts.md#4-sync_ahead-was-silently-off-in-play)`. Don't retitle an entry once something links to it.
 
 The entry opens with its date, then what happened, what it changes, and the evidence. A fact that matters beyond the project becomes a note in `resources/notes/`.
 
@@ -66,6 +66,8 @@ The entry opens with its date, then what happened, what it changes, and the evid
 Templates include project.md, todo.md, decisions.md, facts.md, moc.md and report.md.
 
 ## Migrating a project folder
+
+Files with `### N Title` entries under a `## Entries` heading still pass the check. To convert one, remove that heading and raise every heading in the entries by one level; the check doesn't count that as an edit. Don't mix the two levels in one file.
 
 Migrate only when the user asks. Until then a project with `tasks.md` keeps it: open work and dated steps go there, with no `todo.md` or `log.md` beside it.
 

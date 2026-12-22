@@ -5,7 +5,7 @@ description: "{{what these decisions cover, in one sentence}}"
 status: stable
 generated: {by: "{{agent}}", at: "{{now}}"}
 ---
-### {{N}} {{the decision, as a short statement}}
+## {{N}} {{the decision, as a short statement}}
 
 {{YYYY-MM-DD}} · active · {{who decided}}
 
