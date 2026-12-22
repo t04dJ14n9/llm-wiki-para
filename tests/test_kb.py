@@ -804,9 +804,9 @@ class TestProjectLayout(KbCase):
         bad = base / "decisions/use-yaml.md"
         bad.write_text(decision("Use YAML", "Y."), encoding="utf-8")
         self.kb("index", "--vault", "personal")
-        self.assertIn("projects/p/decisions/use-yaml.md: name a decision NNN-<slug>.md", self.check_errors(v))
+        self.assertIn("projects/p/decisions/use-yaml.md: name a decision NNN-<name>.md", self.check_errors(v))
         bad.unlink()
-        for name in ("01-short.md", "003-Upper-Case.md", "004_under.md"):
+        for name in ("01-short.md", "004_under.md"):
             (base / "decisions" / name).write_text(decision("X", "X."), encoding="utf-8")
             self.kb("index", "--vault", "personal")
             self.assertIn(f"decisions/{name}: name a decision", self.check_errors(v), name)
@@ -823,11 +823,12 @@ class TestProjectLayout(KbCase):
         self.kb("index", "--vault", "personal")
         self.assertIn("decisions/003-plain.md: a note in decisions/ needs type: Decision", self.check_errors(v))
         typed.unlink()
-        with (v / ".wiki/kb.yaml").open("a", encoding="utf-8") as f:
-            f.write("filenames: unicode\n")
         (base / "decisions/003-使用 YAML.md").write_text(decision("使用 YAML", "Y."), encoding="utf-8")
         self.kb("index", "--vault", "personal")
         self.assertNotIn("name a decision", self.check_errors(v))
+        with (v / ".wiki/kb.yaml").open("a", encoding="utf-8") as f:
+            f.write("filenames: ascii\n")
+        self.assertIn("lowercase ASCII slug", self.check_errors(v))
 
 
 class TestCheck(KbCase):
@@ -886,16 +887,16 @@ class TestCheck(KbCase):
         r = self.kb("check", "--vault", "personal", ok=False)
         self.assertIn("superseded_by points at a missing file", r.stdout)
 
-    def test_unicode_filenames_are_per_vault(self):
+    def test_any_readable_file_name_is_fine_unless_a_vault_asks_for_ascii(self):
         v = self.init()
         self.write(v, "resources/notes/Python 入门.md", note("Note", "入门", "示例。"))
         self.write(v, "projects/读书计划/overview.md", note("Project", "读书计划", "阅读。",
                    "[入门](/resources/notes/Python%20入门.md)"))
         self.kb("index", "--vault", "personal")
-        self.assertIn("not a lowercase ASCII slug", self.kb("check", "--vault", "personal").stdout)
-        with (v / ".wiki/kb.yaml").open("a", encoding="utf-8") as f:
-            f.write("filenames: unicode\n")
         self.assertIn("0 error(s), 0 warning(s)", self.kb("check", "--vault", "personal").stdout)
+        with (v / ".wiki/kb.yaml").open("a", encoding="utf-8") as f:
+            f.write("filenames: ascii\n")
+        self.assertIn("not a lowercase ASCII slug", self.kb("check", "--vault", "personal").stdout)
         self.assertIn("/resources/notes/Python%20入门.md", (v / "resources/notes/index.md").read_text(encoding="utf-8"))
         self.assertIn("/projects/读书计划/index.md", (v / "projects/index.md").read_text(encoding="utf-8"))
 
@@ -978,7 +979,7 @@ class TestCheck(KbCase):
         self.kb("index", "--vault", "personal")
         r = self.kb("check", "--vault", "personal")
         self.assertNotIn("broken link", r.stdout)
-        self.assertIn("not a lowercase ASCII slug", r.stdout)
+        self.assertNotIn("file name", r.stdout)
         self.kb("check", "--vault", "personal", "--fix")
         self.assertIn("[y](/resources/notes/My%20Note.md)", (v / "resources/notes/a.md").read_text(encoding="utf-8"))
 

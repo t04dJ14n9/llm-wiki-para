@@ -153,14 +153,13 @@ In Claude Code, run `/llm-wiki-para:init reading` instead. The vault lives in `r
 
 ## Note names
 
-Two independent options in `.wiki/kb.yaml` let a vault preserve native filenames and use them as titles.
+Name files in any language, with spaces and mixed case. To use the filename as the note's title too, set this in `.wiki/kb.yaml`.
 
 ```yaml
-filenames: unicode
 titles: filename
 ```
 
-For example, `Python 入门.md` gets `title: "Python 入门"`. Run `kb.py check` to see mismatches and `kb.py check --fix` to update titles and indexes. The [naming rules](skills/llm-wiki-para/references/init.md#file-names) also cover renaming and extraction. Existing vaults default to ASCII slugs and independent display titles.
+For example, `Python 入门.md` gets `title: "Python 入门"`. Run `kb.py check` to see mismatches and `kb.py check --fix` to update titles and indexes. The [naming rules](skills/llm-wiki-para/references/init.md#file-names) also cover renaming and extraction. By default a title is independent of its filename. A vault that wants ASCII slugs can set `filenames: ascii`.
 
 ## Project history
 

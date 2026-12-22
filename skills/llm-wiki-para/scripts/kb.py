@@ -1359,7 +1359,7 @@ def check_project_log(n: Note, rep: Report, prior_path: str | None,
 
 
 def check_decision_names(notes: list[Note], rep: Report, filenames: str, reported) -> None:
-    """Decision notes in a project's decisions/ folder: NNN-<slug>.md, type Decision, unique numbers."""
+    """Decision notes in a project's decisions/ folder: NNN-<name>.md, type Decision, unique numbers."""
     numbers: dict[str, dict[int, list[str]]] = {}
     for n in notes:
         parts = n.rel.split("/")
@@ -1496,7 +1496,7 @@ def check_vault(vault: Path, *, only: set[str] | None = None, fix: bool = False)
             limit_settings = {}
     group_limit = map_limit(limit_settings, rep)
     extensions = set(settings.get("extensions") or [])
-    filenames = settings.get("filenames", "ascii")
+    filenames = settings.get("filenames", "unicode")
     if filenames not in ("ascii", "unicode"):
         rep.err(".wiki/kb.yaml", "filenames must be ascii or unicode")
     titles = settings.get("titles", "free")
@@ -2332,7 +2332,7 @@ AGENTS_MD = """# Vault rules
 
 This folder is an llm-wiki-para knowledge vault and an OKF 0.3 bundle. Use the llm-wiki-para skill to read and write it.
 
-- Notes are written in {language}. Use lowercase ASCII slugs by default. With `filenames: unicode` in `.wiki/kb.yaml`, keep names in their original language. With `titles: filename`, set each note’s `title` to its file name without `.md`.
+- Notes are written in {language}. Name files readably in any language. With `titles: filename`, set each note’s `title` to its file name without `.md`.
 - Every note has `type`, `title`, `description`, `status` (draft, stable or deprecated) in its frontmatter.
 - Links are Markdown links from the vault root: `[Title](/resources/notes/slug.md)`, spaces as `%20`. No wikilinks.
 - Keep originals and pasted images in `/assets/`. A source note holds the unedited full text after an `Original:` link. Summarize it in one sentence in `description`. Use `kb.py extract --secondary` for additional files and list their Extract notes in `x-kb-files`.
