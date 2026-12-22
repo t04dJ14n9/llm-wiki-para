@@ -37,7 +37,7 @@ import time
 import unicodedata
 import urllib.request
 from pathlib import Path
-from urllib.parse import quote, unquote
+from urllib.parse import quote, unquote, urlsplit
 
 __version__ = "0.2.0"
 
@@ -2823,7 +2823,8 @@ def cmd_sync(args) -> int:
 # refresh and reviewed (issue #12). refresh is the only command that uses the network.
 
 class _TextOnly(html.parser.HTMLParser):
-    SKIP = {"script", "style", "noscript", "template", "svg", "head"}
+    # Not "head": its end tag is optional in HTML, so skipping it could drop the whole page.
+    SKIP = {"script", "style", "noscript", "template", "svg", "title"}
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
@@ -2863,13 +2864,20 @@ def fetch_text(url: str, timeout: float = 20) -> str:
                                                "Accept": "text/html,text/plain;q=0.9,*/*;q=0.5"})
     limit = 10_000_000
     with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 (http and https only, checked by the caller)
+        # A sign-in page answers 200 from another host; its text says nothing about the source.
+        asked, got = (re.sub(r"^www\.", "", urlsplit(u).hostname or "") for u in (url, resp.geturl()))
+        if got != asked:
+            raise ValueError(f"redirected to {got}: sign in, or update resource if the page moved")
         raw = resp.read(limit + 1)
         declared = resp.headers.get("Content-Length")
     if len(raw) > limit:
         raise ValueError("page is larger than 10 MB")
     if declared and declared.isdigit() and len(raw) < int(declared):
         raise ValueError(f"incomplete response: {len(raw)} of {declared} bytes")
-    return page_text(raw, resp.headers.get("Content-Type", ""))
+    text = page_text(raw, resp.headers.get("Content-Type", ""))
+    if not text:
+        raise ValueError("no readable text: the page may need a browser")
+    return text
 
 
 def derived_from(notes: list["Note"], rel: str) -> list[str]:
