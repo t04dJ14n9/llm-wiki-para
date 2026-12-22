@@ -40,7 +40,7 @@ Add today's entries at the top, or a bullet under today's heading. Never edit or
 
 ## decisions/
 
-One note per decision, `decisions/NNN-<slug>.md`: the next three-digit number after the highest in the folder, then an ASCII slug of the title, at most 60 characters (any name with `filenames: unicode`). Numbers are never reused, so `decision-N` stays a stable name. `kb.py check` errors on another name, a missing `type: Decision` and a duplicate number.
+One note per decision, `decisions/NNN-<slug>.md`: the next three-digit number after the highest in the folder, then a short form of the title in any language (a lowercase ASCII slug with `filenames: ascii`). Numbers are never reused, so `decision-N` stays a stable name. `kb.py check` errors on another name, a missing `type: Decision` and a duplicate number.
 
 - **Frontmatter:** `type: Decision`, `title` (the decision as a short statement), one-sentence `description`, `status`, `x-kb-decided: "YYYY-MM-DD"`, `x-kb-decided-by: "<who>"`.
 - **Status:** a proposed decision is `draft`, an active one `stable`, a superseded or withdrawn one `deprecated`. When a decision replaces another, the old note gets `status: deprecated` and `superseded_by: /projects/<slug>/decisions/NNN-<slug>.md`; its body stays as it was.
