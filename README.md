@@ -81,7 +81,7 @@ You can follow the same route in any Markdown editor. Start at `projects/<name>/
 
 ## Install
 
-Start with Python 3.9+, Git and Git LFS. Install from a local clone so you can inspect the skill before running it.
+Start with Python 3.9+, Git and Git LFS. Node is not needed. Install from a local clone so you can inspect the skill before running it.
 
 ```sh
 git clone https://github.com/t04dJ14n9/llm-wiki-para.git
@@ -113,10 +113,17 @@ You get the skills, `/llm-wiki-para:init`, and the SessionStart hook that syncs 
 ### Codex, Cursor and Gemini CLI
 
 ```sh
-npx skills add . -g --agent codex cursor gemini-cli --skill '*'
+mkdir -p ~/.agents/skills && cp -R skills/. ~/.agents/skills/
 ```
 
-This copies the six skills to `~/.agents/skills/`, which Codex, Cursor and Gemini CLI all read. Run it again after `git pull` to update. Then add the user-level block, which tells the agent the vaults exist and when to use them:
+On Windows PowerShell:
+
+```powershell
+New-Item -ItemType Directory -Force "$HOME\.agents\skills" | Out-Null
+Copy-Item -Recurse -Force skills\* "$HOME\.agents\skills\"
+```
+
+This copies the six skills to `~/.agents/skills/`, which Codex, Cursor and Gemini CLI all read. Run it again after `git pull` to update. If you have Node, `npx skills add . -g --agent codex cursor gemini-cli --skill '*'` also works. Then add the user-level block, which tells the agent the vaults exist and when to use them:
 
 ```sh
 python3 ~/.agents/skills/llm-wiki-para/scripts/kb.py setup          # shows the diff, asks; writes ~/.claude/CLAUDE.md, ~/.codex/AGENTS.md, ~/.gemini/GEMINI.md
@@ -135,7 +142,7 @@ Optional start-of-session sync:
 
 | | Claude Code | Codex | Cursor | Gemini CLI |
 | --- | --- | --- | --- | --- |
-| Skills | plugin, auto-loaded | `~/.agents/skills/` via npx skills | `~/.agents/skills/` via npx skills | `~/.agents/skills/` via npx skills |
+| Skills | plugin, auto-loaded | `~/.agents/skills/` | `~/.agents/skills/` | `~/.agents/skills/` |
 | `/llm-wiki-para:init` | slash command | ask "set up an llm-wiki-para vault"; the skill's references/init.md has the steps | same as Codex | same as Codex |
 | Sync on start | plugin hook | optional `hooks.json`, trusted once | optional `hooks.json`; the user-level line is the backstop | the user-level line |
 | User-level line | `kb.py setup` writes `~/.claude/CLAUDE.md` | `~/.codex/AGENTS.md` | paste `setup --print` into User Rules | `~/.gemini/GEMINI.md` |
@@ -221,7 +228,7 @@ docs/cursor/hooks.json            optional sessionStart hook for Cursor
 tests/test_kb.py                  python tests/test_kb.py -v
 ```
 
-`skills/` is the single source of truth: Claude Code loads it through the plugin, and `npx skills` copies the same folders for Codex, Cursor and Gemini CLI. `scripts/kb.py` lives inside the llm-wiki-para skill so every install carries it.
+`skills/` is the single source of truth: Claude Code loads it through the plugin, and the same folders are copied to `~/.agents/skills/` for Codex, Cursor and Gemini CLI. `scripts/kb.py` lives inside the llm-wiki-para skill so every install carries it.
 
 The script and the files it writes into a vault keep the short name `kb`: `kb.py`, `.wiki/kb.yaml`, the `x-kb-*` frontmatter keys and the `kb:` markers in generated files. Vaults made before the rename keep working unchanged.
 
