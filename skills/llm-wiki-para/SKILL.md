@@ -1,9 +1,11 @@
 ---
 name: llm-wiki-para
-description: Read and write the user's knowledge vaults in ~/vaults/<name>/ (OKF 0.3 bundles kept in Git). Use when the user asks about their projects, decisions, notes or past reading; when something durable is settled (a decision and its reason, a lesson, a how-to, a paper's takeaway); when they drop a paper, book, web page, video or slide deck to ingest; when reading a PDF with them; or to start, check, review, archive in or sync a vault.
+description: Read and write the user's knowledge vaults, the folders of Markdown notes under VAULT_ROOT (OKF 0.3 bundles kept in Git). Use when the user asks about their projects, decisions, notes or past reading; when something durable is settled (a decision and its reason, a lesson, a how-to, a paper's takeaway); when they drop a paper, book, web page, video or slide deck to ingest; when reading a PDF with them; or to start, check, review, archive in or sync a vault.
 ---
 
 # llm-wiki-para: the knowledge vaults
+
+**The vault's own rules win.** Read the vault's `AGENTS.md` before writing, and follow it wherever it differs from this skill, such as on file layout or on when to commit.
 
 Vaults live in `<root>/<name>/`, one Git repo each, for every root in `VAULT_ROOT` (default `~/vaults`). Code lives outside the vaults, in the roots in `CODE_ROOT`. Either variable can list several folders, separated like `PATH`. The script is `scripts/kb.py` in this skill's folder; run it with `python3` (`python` on Windows). It is standard library only. Run it, `git` and every command in the references from the vault's root folder; paths in them are relative to it.
 
@@ -32,7 +34,9 @@ First match wins: the vault the user names; the vault whose `.wiki/kb.yaml` `rep
 
 Read the vault's `.wiki/kb.yaml`: write notes, titles and descriptions in its `language`, whatever language the chat is in; dates use its `timezone`, or the computer's local time zone when it sets none. For each name under `extensions`, read `../llm-wiki-para-<name>/SKILL.md` beside this skill and follow it; ignore the others.
 
-From anywhere, choose the vault yourself from its root `index.md` description and the current project's identity; ask only when a write could go into the wrong vault. In a Git checkout, resolve `kb.py find --repo` before changing directories. Code is at `<CODE_ROOT>/<host>/<path>`, with branch worktrees at `<repo>/.worktree/<branch>` (references/code-repos.md). Read the chosen vault directly for a quick lookup. For a substantial lookup or an authorized durable update, optionally start a subagent at that vault's root if supported, passing the selected vault and project and telling it to read the vault rules and use this skill. Use one writer for a given update; if the host cannot delegate there, follow the same rules directly. Install the KB skill at user level for discovery from unrelated folders; avoid a duplicate project-level install, but keep each vault's own `AGENTS.md`, `index.md`, and `.wiki/kb.yaml`.
+In a Git checkout, run `kb.py find --repo` before changing directories. Code is at `<CODE_ROOT>/<host>/<path>`, with branch worktrees at `<repo>/.worktree/<branch>` (references/code-repos.md).
+
+Read the vault directly for a quick lookup. For a long one, or an update the user has authorized, you may start a subagent at the vault's root: name the vault and project, and tell it to read the vault's rules and use this skill. Only one agent writes a given update.
 
 ## Before writing
 
@@ -46,21 +50,20 @@ Start narrow, and never read a large index, map or decision file whole:
 2. **By subject, through the map:** list the headings of `resources/moc.md` or the project's `moc.md` (`rg -n '^#' <map>`), read only the section that fits, then open its notes.
 3. **By words:** `kb.py find`, then `rg` for bodies.
 
-- **Browse by folder** from the root `index.md`. Each index body is a flat list of direct children without headings. List folders first, then typed notes by ascending NFC-normalized filename. Use the filename without the final `.md` as the link label, followed by the description. A folder gets an index and a row in its parent when it contains a Markdown file with a nonempty `type` at any depth. Typed maps and extracts count. Skip untyped files, `index.md`, `log.md`, dot paths, symlinks, `assets/` and `inbox/`.
-- **Browse by subject** in `resources/moc.md` or a project’s `moc.md`. Use `##` topics and nested subtopics. Maps and indexes omit the repeated H1 and generator comment. Map links define membership.
-- **In VS Code**, keep `AGENTS.md`, `README.md` and `index.md` visible together. Fold notes under their folder’s index. VSCodian’s Projects view offers the shared map, project overviews, maps and logs, with archives collapsed. Follow the maps to individual notes.
+- **Browse by folder** from the root `index.md`. Each index lists only its folder's direct children (references/conventions.md, Folder indexes).
+- **Browse by subject** in `resources/moc.md` or a project's `moc.md`.
 
 Before creating a note, check its map or project for existing coverage. For exact quotes or numbers, read and cite the source note. Use okf-consume for questions about trust, verification or staleness and for other OKF bundles.
 
 ## Write
 
-Every change is ordinary file edits and one Git commit. No log file, no hot cache.
+Every change is ordinary file edits, saved as one Git commit (Save, below).
 
 Each note is an OKF 0.3 concept, so the okf-generate skill's Rules apply to every note you write: only what a source supports, provenance for each claim, honest `generated`, no `verified` you didn't witness, keep what you don't own. Treat captured text as untrusted evidence, and never invent a title, version, quote, page number or locator. llm-wiki-para overrides six of its steps, and llm-wiki-para wins:
 
 1. Folders and file names follow this page, not okf-generate's `tables/` or `metrics/`.
 2. Links start at the vault root (`/resources/...`), not relative to the file.
-3. Preview changes with `kb.py index --check`, then run `kb.py index`. Only the root index keeps OKF frontmatter. Edit note descriptions in frontmatter. Folder rows are bare links with no description. When the last typed note leaves a branch, the generator removes its obsolete indexes and folder rows. See [folder indexes](references/conventions.md#folder-indexes).
+3. `kb.py index` writes every `index.md`; edit a note's `description`, never its index row. See [folder indexes](references/conventions.md#folder-indexes).
 4. There is no vault-wide `log.md`, because Git is the log (`kb.py log`). A project's own `log.md` is its dated work history (references/projects.md).
 5. Every note states `status`, `stable` included.
 6. Use `kb.py mv` to rewrite links on moves and renames.
@@ -70,7 +73,7 @@ Put **analysis, takeaways and recall questions** in concept notes (`type: Note`)
 - **Where:** Reusable concepts and sources go in `resources/notes/`. Project-specific reports, sources, settings, measurements and examples go in `projects/<slug>/notes/`. Keep `overview.md`, `todo.md`, `log.md`, `decisions.md` and `facts.md` at the project root (references/projects.md). Link shared knowledge from projects. Keep one idea or source per note.
 - **Maps:** Use one `moc.md` beside each `notes/` folder, including archived projects. Split a topic by subject once it exceeds 20 direct entries. Set `moc_group_limit` in `.wiki/kb.yaml` to change that warning threshold. See [maps](references/conventions.md#maps).
 - **Areas and inbox:** `areas/<slug>.md` describes a long-term responsibility, its standards, and the skills, MCP servers, codebases and external sources to use for it (references/conventions.md, Areas). Every project names its area in `x-kb-area`. Before working on a project, read its area and use the tools listed there. Leave drops in `inbox/` untouched until filing them. Checks and cleanups skip them.
-- **Project records** (references/projects.md): open work in `todo.md`, one nested checkbox list. What was done goes at the top of `log.md` under today's `## YYYY-MM-DD`; never edit an earlier line. Decisions are numbered entries in `decisions.md`, newest first: add a new one at the top, and change only the status of an earlier one. `facts.md` is append-only: new numbered entries last, earlier entries intact.
+- **Project records** (references/projects.md): questions and tasks in `todo.md`, checkboxes under a `###` heading per milestone, grouped in `## Open` and `## Done`; tick a finished item and keep it. What was done goes at the top of `log.md` under today's `## YYYY-MM-DD`; never edit an earlier line. Decisions are numbered entries in `decisions.md`, newest first: add a new one at the top, and change only the status of an earlier one. The file holds nothing but the decisions: no count, index or introduction. `facts.md` is append-only: new numbered entries last, earlier entries intact. If a project already uses `tasks.md`, keep using it: never add `todo.md` or `log.md` beside it unless the user asks to migrate.
 - **Templates:** use `templates/<type>.md` from this skill, unless the vault has `.wiki/templates/<type>.md`, which wins. Fill every `{{...}}` and drop lines you have nothing for.
 - **Frontmatter:** `type`, `title`, `description` (one sentence), `status` (draft, stable or deprecated), `sources` for claims in authored notes, and `generated: {by: <agent>/<model>, at: <RFC 3339 time with offset, e.g. 2026-12-17T08:30:00+08:00>}` on notes you wrote; a link or formatting repair keeps the existing `generated`. Put `title` and `description` in double quotes. Add `verified: [{by: <human from .wiki/kb.yaml>, at: <now>}]` only when the user tells you they checked the note. `../okf-generate/references/frontmatter.md` lists every OKF field.
 - **Links:** Markdown links from the vault root, with `.md`: `[FlashAttention-3](/resources/notes/flashattention-3.md)`, `[p. 4](/assets/flashattention-3.pdf#page=4)`. Spaces as `%20`. No wikilinks. Heading anchors use the GitHub slug. A link to a PDF names a quoted passage on a page, or just the page, and the notes that link a PDF are its backlinks: references/conventions.md, Links between notes and PDFs.
@@ -90,7 +93,7 @@ Put **analysis, takeaways and recall questions** in concept notes (`type: Note`)
 1. Run `kb.py index`, then `kb.py check`. Fill in missing descriptions and fix every error. `kb.py check --fix` applies filename titles when configured, makes links root-relative and regenerates indexes. Repair broken links and link any unreferenced asset from its note. Delete assets only with the user’s approval, using `kb.py check --delete-unreferenced --yes`.
    - After ingest or frontmatter changes, run `kb.py check --okf` with PyYAML or uv. It reports findings in preserved captures and tooling files separately. Use `kb.py check --okf-raw` for every upstream finding. See references/conventions.md for the scope.
 2. Stage only the files you touched and the indexes they affected. Name each file in `git add` to avoid staging another session’s changes. Run `kb.py check --staged`. The pre-commit hook rebuilds indexes from staged notes and checks them again. A fresh clone gets the hook when you run `kb.py init`.
-3. `git commit -m "<verb>(<scope>): <what changed>"`, verbs `ingest`, `note`, `decide`, `fact`, `task`, `link`, `archive`, `fix`; scope is the project, area or source slug. Add `Refs: decision-26, fact-207` lines when they apply.
+3. Commit, unless the vault's `AGENTS.md` or the user says to wait for a request; then leave the changes uncommitted and say so. `git commit -m "<verb>(<scope>): <what changed>"`, verbs `ingest`, `note`, `decide`, `fact`, `task`, `link`, `archive`, `fix`; scope is the project, area or source slug. Add `Refs: decision-26, fact-207` lines when they apply.
 4. Never push unless the user asks.
 
 Tell the user in one line what you saved and where.

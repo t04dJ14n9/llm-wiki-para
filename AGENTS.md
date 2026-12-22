@@ -3,6 +3,7 @@
 - The skills in `skills/` are the only copy. Claude Code reads them through the plugin; Codex, Cursor and Gemini CLI get copies in `~/.agents/skills/`. Don't add a second copy anywhere.
 - `skills/llm-wiki-para/scripts/kb.py` is standard library only and must run on Linux, macOS and Windows (Python 3.9+). Write files with `newline="\n"` and UTF-8.
 - Run `python tests/test_kb.py -v` before every commit. Tests use temporary homes and vaults; never point them at a real `~/vaults`, `~/.claude`, `~/.codex`, `~/.cursor` or `~/.gemini`.
+- `evals/` holds agent test cases for `claude plugin eval . --scaffold --allow-tools Write Edit Bash`. Each run is a billed model run, so ask before starting one. Their setup scripts build throwaway vaults in the run's own folder.
 - `skills/obsidian-markdown/`, `skills/okf-generate/` and `skills/okf-consume/` are vendored; change them only by re-vendoring a newer upstream commit and updating their NOTICE.md.
 - Keep `SKILL.md` files short; detail goes in `references/`, loaded only when needed.
 

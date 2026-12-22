@@ -4,7 +4,7 @@
 projects/<slug>/
   index.md        generated
   overview.md     type: Project. Goal, scope, definition of done, then background, plan, Related and Records
-  todo.md         type: Todo. Open questions, tasks and subtasks as one nested checkbox list
+  todo.md         type: Todo. Milestones as headings under Open and Done, steps as checkboxes
   log.md          OKF log: no frontmatter, ## YYYY-MM-DD headings, newest first, append-only
   decisions.md    type: Decisions. Every decision, numbered, newest first
   facts.md        type: Facts. What the project found out, numbered and append-only
@@ -26,9 +26,9 @@ Link the project map from `overview.md`. Put reusable knowledge in `resources/no
 
 ## todo.md
 
-One nested Markdown checkbox list, at any depth: `- [ ] Question or task`, subtasks indented under it. A question is an item too, phrased as a question. Something an item waits for is a nested `- Blocked on: ...` line with no checkbox.
+`## Open` and `## Done`, or their localized equivalents, each with one `###` heading per milestone or topic, so that an editor's outline shows the structure. Under a heading, steps are checkboxes at any depth: `- [ ] Question or task`, substeps indented under it. No introduction. A question is an item too, phrased as a question. Something an item waits for is a nested `- Blocked on: ...` line with no checkbox.
 
-Tick an item when it's done and add a line to `log.md` the same day. Delete a ticked item, or a whole ticked branch, once its parent no longer needs it; the history lives in `log.md`. todo.md is not append-only.
+Tick an item when it's done, keep it, and add a line to `log.md` the same day with the details. When everything under a heading is done, move the whole section to `## Done`. todo.md is not append-only: items can be reworded and moved.
 
 ## log.md
 
@@ -38,7 +38,7 @@ Add today's entries at the top, or a bullet under today's heading. Never edit or
 
 ## decisions.md
 
-One file per project, **newest first**. Add a new decision at the top of `## Entries` or its localized equivalent as `### N Title`, numbered with the highest number plus one and never reused. Cite one as decision-N, linking its heading: `[decision-4](/projects/<slug>/decisions.md#4-use-markdown)`. Don't retitle an entry once something links to it.
+One file per project, **newest first**. The file holds only the decisions, one section each, right after the frontmatter: no introduction, count, `## Entries` heading or hand-written index, which all go out of date. Add a new decision at the top as `## N Title`, numbered with the highest number plus one and never reused. Cite one as decision-N, linking its heading: `[decision-4](/projects/<slug>/decisions.md#4-use-markdown)`. Don't retitle an entry once something links to it.
 
 - **Date line**, right under the heading: `YYYY-MM-DD · status · decided by`. Status is active, proposed, paused, withdrawn or `superseded → decision-N`, in the vault's language.
 - **Body:** what was decided, what was done (with permalinks) and why. When the user decided, quote their own words as the decision's source.
@@ -46,13 +46,13 @@ One file per project, **newest first**. Add a new decision at the top of `## Ent
 
 `kb.py check` compares the file with HEAD (`--staged`: the staged version). It errors when an earlier entry is missing or edited beyond its status and link targets, or when a number is reused, and warns when entries aren't newest first.
 
-**In a long file**, don't read it whole: list the `###` headings, then read the entries you need and check their status.
+**In a long file**, don't read it whole: list the `##` headings, then read the entries you need and check their status.
 
 **One note per decision** is an option for a project whose decisions each need their own sources and status, instead of `decisions.md`, never beside it: `decisions/NNN-<slug>.md` from templates/decision.md, with `x-kb-decided` and `x-kb-decided-by` in frontmatter. The number has three digits. A proposed decision is `draft`, an active one `stable`, a superseded or withdrawn one `deprecated` with `superseded_by`. `kb.py check` errors on another name, a missing `type: Decision` and a duplicate number. An existing `decisions/` folder can stay.
 
 ## facts.md
 
-Append new entries **last** under `## Entries` or its localized equivalent, before trailing footnote definitions, as `### N Title`, numbered with the highest number plus one and never reused. Keep existing headings, numbers, dates and text intact; record a correction in a new entry that links the original. Cite an entry as fact-N, linking its heading: `[fact-4](/projects/<slug>/facts.md#4-sync_ahead-was-silently-off-in-play)`. Don't retitle an entry once something links to it.
+Append new entries **last**, before trailing footnote definitions, as `## N Title`, numbered with the highest number plus one and never reused. There is no `## Entries` heading; a short note before the first entry may say which code version the facts were checked against. Keep existing headings, numbers, dates and text intact; record a correction in a new entry that links the original. Cite an entry as fact-N, linking its heading: `[fact-4](/projects/<slug>/facts.md#4-sync_ahead-was-silently-off-in-play)`. Don't retitle an entry once something links to it.
 
 The entry opens with its date, then what happened, what it changes, and the evidence. A fact that matters beyond the project becomes a note in `resources/notes/`.
 
@@ -67,10 +67,14 @@ Templates include project.md, todo.md, decisions.md, facts.md, moc.md and report
 
 ## Migrating a project folder
 
+Files with `### N Title` entries under a `## Entries` heading still pass the check. To convert one, remove that heading and raise every heading in the entries by one level; the check doesn't count that as an edit. Don't mix the two levels in one file.
+
+Migrate only when the user asks. Until then a project with `tasks.md` keeps it: open work and dated steps go there, with no `todo.md` or `log.md` beside it.
+
 From the older layout with `tasks.md`, an oldest-first `decisions.md` and a "What's left" table:
 
-1. Split `tasks.md`. Each ticked, dated step goes to `log.md` under its date, newest first, as `- <milestone title> (task-N): <step>`. Each unticked step goes to `todo.md`, nested under an unticked item for its milestone. A milestone with nothing open leaves no todo item.
-2. Each row of "What's left" becomes a top-level todo item, with its "Blocked on" text as a nested line.
+1. Split `tasks.md`. Each ticked, dated step goes to `log.md` under its date, newest first, as `- <milestone title> (task-N): <step>`. Every step also goes to `todo.md`, ticked or not as it was, under a `###` heading for its milestone. Put the milestone under `## Done` when it has nothing open, and read one without checkboxes to see whether it is finished.
+2. Each row of "What's left" becomes a todo item under a fitting heading, with its "Blocked on" text as a nested line.
 3. In `decisions.md`, reverse the entries so the highest number comes first. Move each entry whole and keep footnote definitions at the end. Heading links keep working.
 4. Rewrite links to `tasks.md#N-...` across the vault: to `log.md#<date>` (the latest date of that milestone's done steps), or to `todo.md` when it has none. Keep link labels such as `task-70` as written. This includes links in `facts.md`: the append-only check allows a link that pointed at a removed `tasks.md` to point at the project's `log.md` or `todo.md`, and nothing else in an entry may change.
 5. In overview.md, keep only map and area links in Related. Add any note link removed from it to the project's `moc.md` if the map doesn't already link it.
