@@ -3,7 +3,7 @@
 ## Layout
 
 ```text
-~/vaults/<name>/
+<VAULT_ROOT>/<name>/
   index.md            OKF frontmatter and links to top-level folders and typed notes.
   AGENTS.md           vault rules, read by every agent (Claude Code 2.1.277+ reads it when there is no CLAUDE.md)
   inbox/              drops waiting to be ingested (no type needed)
@@ -66,7 +66,7 @@ The [folder rule in issue #6](https://github.com/t04dJ14n9/llm-wiki-para/issues/
 | `status` | draft, stable or deprecated (old seed-to-evergreen scales go in `x-kb-maturity`) |
 | `superseded_by` | `/path/to/newer.md` when deprecated |
 | `generated` | `{by: <agent>/<model>, at: <RFC 3339 time with offset>}` on agent-written notes, e.g. `codex/<model>` |
-| `resource` | canonical URL of the source or repo. Replace the generated `/assets/<file>` placeholder when a URL is available. On a secondary Extract use its asset path or URL. |
+| `resource` | canonical URL of the source or repo (`p4://<server host>/<depot path>` for Perforce). Replace the generated `/assets/<file>` placeholder when a URL is available. On a secondary Extract use its asset path or URL. |
 | `authors`, `published` | author list and publication date |
 | `x-kb-sha256`, `x-kb-pages` | hash of the original file and page count when known |
 | `x-kb-extractor` | tool that captured the text, on every source and secondary extract |

@@ -1,17 +1,35 @@
 # Starting a vault (`/llm-wiki-para:init` in Claude Code; ask for it in Codex or Cursor)
 
-`kb.py init <name>` (or a path) sets up `~/vaults/<name>/`, or adds what an existing vault lacks. It never overwrites a file and ends by listing what it added and what it left alone. Running it twice changes nothing.
+`kb.py init <name>` (or a path) sets up `<name>/` in the first `VAULT_ROOT` folder (default `~/vaults`), or adds what an existing vault lacks. It never overwrites a file and ends by listing what it added and what it left alone. Running it twice changes nothing.
 
 Options: `--lang zh-CN`, `--description "<one sentence an agent uses to pick this vault>"`, `--title`, `--timezone Europe/Berlin` (left out of `kb.yaml` when not given: the computer's local time zone is used), `--human human:<you>`, `--repo-hosts github.com,git.example.com`, `--extensions daily`, `--templates` (copy the default templates to `.wiki/templates/` to edit them), `--no-commit`, `--no-hook`.
 
 Steps for the agent:
 
+0. On a new machine, set the roots first (next section).
 1. Ask for the vault name if the user gave none, and for a one-sentence description if the vault is new (it is how agents pick a vault later). Ask the language only if they mentioned one.
 2. Run `kb.py init <name> [options]` and show the user its list.
 3. If it printed `next: run ... setup`, run `kb.py setup --dry-run`, show the diff, and run `kb.py setup --yes` only after the user says yes. It adds the llm-wiki-para block to `~/.claude/CLAUDE.md` if `~/.claude` exists, to `~/.codex/AGENTS.md` if `~/.codex` exists, and to `~/.gemini/GEMINI.md` if `~/.gemini` exists. Cursor has no such file: run `kb.py setup --print` and ask the user to paste the block into Cursor Settings > Rules > User Rules.
 4. Tell the user two things they do once by hand, if they use them: import `.wiki/clipper/kb-web-page.json` in Obsidian Web Clipper's settings (and pick this vault there), and open the vault folder in their editor (Obsidian, VS Code or another).
 
 What init creates: folders (inbox, assets, projects, areas, resources/notes, archives, daily when the daily extension is on), a shared `resources/moc.md` map, the root `index.md` with OKF keys, `AGENTS.md` (no `CLAUDE.md`: Claude Code reads `AGENTS.md` itself), `.wiki/kb.yaml`, LFS lines in `.gitattributes` (every file in `/assets/`, plus PDFs and images anywhere), `.wiki/cache/` (gitignored, for downloads before they are placed), llm-wiki-para's keys merged into `.obsidian/app.json` (Markdown links with absolute paths, attachments in `assets`, new notes in `inbox`), and `.obsidian/daily-notes.json` putting daily notes in `daily/` as `YYYY-MM-DD.md` when the daily extension is on and `.vscode/settings.json`, the Web Clipper template, `.markdownlint-cli2.jsonc` (markdownlint's defaults with llm-wiki-para's few changes), folder indexes, `git init`, `git lfs install --local`, a pre-commit hook, and one commit `chore(vault): set up llm-wiki-para`.
+
+## Vault and code roots
+
+Two environment variables tell every agent where to look. Each can list several folders, separated by `:` (`;` on Windows). The first one gets new vaults and checkouts.
+
+| Variable | Holds | When unset |
+| --- | --- | --- |
+| `VAULT_ROOT` | vaults, at `<root>/<name>/` | `~/vaults` |
+| `CODE_ROOT` | code checkouts, at `<root>/<host>/<path>` (code-repos.md) | not configured |
+
+1. Ask the user for both, suggesting folders that already hold their vaults and checkouts.
+2. Show the lines, and add them only after the user agrees. Use absolute paths in JSON, where `~` and `$HOME` are not expanded.
+   - Shell profile, for Codex, Cursor and Gemini CLI: `export VAULT_ROOT="$HOME/vaults"` and `export CODE_ROOT="$HOME/code:/data/p4"`. On Windows, `setx VAULT_ROOT "%USERPROFILE%\vaults"`.
+   - Claude Code: the same two names under `env` in `~/.claude/settings.json`, which also reaches its hooks.
+3. In a shell that has them, run `kb.py setup --dry-run`, then `--yes` once the user agrees. The user-level block then names every root, so an agent that doesn't inherit the variables still finds them. Run it again after changing a root.
+
+`KB_VAULTS_DIR`, the older name for a single vaults folder, still works when `VAULT_ROOT` is unset. Two vaults with the same name in different roots need a path instead of a name.
 
 ## Folder indexes
 
@@ -25,7 +43,7 @@ The default `moc_group_limit: 20` in `.wiki/kb.yaml` sets the threshold for a wa
 
 ## File names
 
-Set `filenames: unicode` in `.wiki/kb.yaml` to keep native names such as `projects/读书计划/overview.md` and `resources/notes/Python 入门.md`. This is independent of the writing language. The default is `ascii`. Changing the setting leaves existing files in place. Use `kb.py mv` for renames. `kb.py check` warns about characters and names Windows forbids (`CON`, `NUL`, `COM1` and the like, with any extension) and about names that differ only in case. It compares names in Unicode NFC, so a file that macOS stored decomposed still matches a link typed elsewhere, and generated links use NFC. A full-width space can stay raw in a link; write an ASCII space as `%20`. Keep reserved names such as `index.md`, `log.md` and the project records (`overview.md`, `todo.md`, `facts.md`, `moc.md`) in their standard form.
+File and folder names can use any language, mixed case and spaces, such as `projects/读书计划/overview.md` and `resources/notes/Python 入门.md`. To have `kb.py check` warn about anything but lowercase ASCII slugs, set `filenames: ascii` in `.wiki/kb.yaml` (the default is `unicode`). Changing the setting leaves existing files in place. Use `kb.py mv` for renames. `kb.py check` warns about characters and names Windows forbids (`CON`, `NUL`, `COM1` and the like, with any extension) and about names that differ only in case. It compares names in Unicode NFC, so a file that macOS stored decomposed still matches a link typed elsewhere, and generated links use NFC. A full-width space can stay raw in a link; write an ASCII space as `%20`. Keep reserved names such as `index.md`, `log.md` and the project records (`overview.md`, `todo.md`, `facts.md`, `moc.md`) in their standard form.
 
 Set `titles: filename` independently to require exact, case-sensitive matches between a note’s frontmatter title and its filename without the final `.md`. For example, `Python 入门.md` has `title: "Python 入门"`, `overview.md` has `title: "overview"` and `guide.pdf.md` has `title: "guide.pdf"`. The default is `free`.
 
