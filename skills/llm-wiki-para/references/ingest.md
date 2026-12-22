@@ -14,12 +14,12 @@ Keep the original in `/assets/` (web pages and videos can stay online) and put t
 | YouTube or Bilibili video | Talk | the URL | subtitles (yt-dlp) or Whisper |
 | Image | none | `/assets/<name>.png` | none: embedded from a note |
 | Note written in Obsidian | its own type | none | none: the note is the content |
-| Code repository | Repository | stays in ghq | none: a card (code-repos.md) |
+| Code repository | Repository | stays under `CODE_ROOT` | none: a card (code-repos.md) |
 
 ## The steps
 
 1. **Duplicate check.** `kb.py find --file <file>` for a file (it compares SHA-256), `kb.py find --key <key>` for an arXiv id, DOI, ISBN or URL (any URL form of the same YouTube or Bilibili id matches). If either finds a note, open that note instead. Another edition of a book is its own source.
-2. **Slug.** Use a short lowercase ASCII title with hyphens (`flashattention-3`) by default. With `filenames: unicode`, keep the original language and use the same stem for the note and its attachments. With `titles: filename`, use the destination filename without the final `.md` as the title and omit `--title` when extracting. Otherwise use a readable title. A video id goes in `x-kb-video-id`, never in the file name, because case matters there.
+2. **File name.** Use a short readable title in the source's language, and the same stem for the note and its attachments. With `filenames: ascii`, use lowercase ASCII with hyphens (`flashattention-3`). With `titles: filename`, use the destination filename without the final `.md` as the title and omit `--title` when extracting. Otherwise use a readable title. A video id goes in `x-kb-video-id`, never in the file name, because case matters there.
 3. **Metadata from the source of record**, not from the extracted text: the arXiv API (`http://export.arxiv.org/api/query?id_list=<id>`) or Crossref (`https://api.crossref.org/works/<doi>`) for papers; the publisher or ISBN record for books; the page or the clip for web pages; the video page for talks.
 4. **Place the original.** Move it from `inbox/` to `/assets/<slug>.<ext>` (moved, never copied): `git mv` if it was committed, plain `mv` if not. Nothing links to an inbox drop yet, so this is the one move that doesn't need `kb.py mv`. A fetched file is written straight there. Git LFS takes every file in `/assets/`; `kb.py hash <file>` prints its SHA-256.
 5. **Write the source note.** `kb.py extract /assets/<slug>.<ext> --title "<title>"` writes `resources/notes/<slug>.md` with the hash, the extractor, an `Original:` line ending in `<!-- markdownlint-disable-file -->`, a blank line and the extractor's output. Its type comes from the extension (`--type` overrides). Never edit that text. For a second file of the same source (a supplement, a recording's transcript), run `kb.py extract /assets/<slug>-2.pdf --secondary` and add the printed entry under `x-kb-files` (conventions.md). Web pages and videos are written by hand, below.
@@ -61,4 +61,4 @@ Afterwards, search the source note with `rg` for exact quotes and numbers. Put a
 
 **Note written in Obsidian.** New notes land in `inbox/`. File each one: pick its type and template, give it a slug, move it with `kb.py mv` to where its type lives (a concept to `resources/notes/`, a project note to `projects/<slug>/notes/`, an area to `areas/`), fill in the frontmatter and link it from a map or project. A drop that is really a source (a clip, a pasted transcript) goes through the steps above instead.
 
-**Code repository.** The code stays in ghq; the vault gets a Repository card. See code-repos.md.
+**Code repository.** The code stays under `CODE_ROOT`; the vault gets a Repository card. See code-repos.md.

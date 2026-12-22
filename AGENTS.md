@@ -9,6 +9,7 @@
 ## Installing llm-wiki-para for Codex, Cursor or Gemini CLI (for an agent asked to do it)
 
 1. From a clone of this repo, run `npx skills add <clone path> -g --agent codex cursor gemini-cli --skill '*'`. Show the user the output.
-2. Run `python3 ~/.agents/skills/llm-wiki-para/scripts/kb.py setup --dry-run`, show the diff, and run it with `--yes` only after the user agrees. For Cursor, show `setup --print` and ask the user to paste it into Settings > Rules > User Rules.
-3. Offer, don't install, the session hooks in `docs/codex/hooks.json` and `docs/cursor/hooks.json`; they change the user's agent config.
-4. If the user has no vault yet, follow `skills/llm-wiki-para/references/init.md`.
+2. Set `VAULT_ROOT` and `CODE_ROOT` with the user (`skills/llm-wiki-para/references/init.md`, Vault and code roots).
+3. Run `python3 ~/.agents/skills/llm-wiki-para/scripts/kb.py setup --dry-run`, show the diff, and run it with `--yes` only after the user agrees. For Cursor, show `setup --print` and ask the user to paste it into Settings > Rules > User Rules.
+4. Offer, don't install, the session hooks in `docs/codex/hooks.json` and `docs/cursor/hooks.json`; they change the user's agent config.
+5. If the user has no vault yet, follow `skills/llm-wiki-para/references/init.md`.

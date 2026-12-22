@@ -90,6 +90,17 @@ cd llm-wiki-para
 
 For PDF extraction, install `uv` so the ingest tools can run with `uvx`.
 
+### Vault and code folders
+
+Tell the agents where your vaults and your code live. Each variable can list several folders, separated by `:` (`;` on Windows).
+
+```sh
+export VAULT_ROOT="$HOME/vaults"          # vaults at <root>/<name>/
+export CODE_ROOT="$HOME/code:/data/p4"    # checkouts at <root>/<host>/<path>, Git or Perforce
+```
+
+Put them in your shell profile, and under `env` in `~/.claude/settings.json` for Claude Code. `kb.py setup` then writes the folders into the user-level block. Or ask your agent to do it: the steps are in [vault and code roots](skills/llm-wiki-para/references/init.md#vault-and-code-roots).
+
 ### Claude Code
 
 ```text
@@ -138,18 +149,17 @@ Optional start-of-session sync:
 python3 skills/llm-wiki-para/scripts/kb.py init reading --description "Reading notes, papers and study plans."
 ```
 
-In Claude Code, run `/llm-wiki-para:init reading` instead. The vault lives in `~/vaults/reading/`. A fresh vault starts with `resources/moc.md` and just two indexes, `index.md` and `resources/index.md`. Other folders get indexes with their first typed note. By default, `init` sets up Git LFS, installs a pre-commit hook and creates one commit. On an existing folder, `init` adds only what is missing. See [vault setup](skills/llm-wiki-para/references/init.md) for editor settings, Git LFS, hooks and other defaults.
+In Claude Code, run `/llm-wiki-para:init reading` instead. The vault lives in `reading/` in your first `VAULT_ROOT` folder, `~/vaults/` by default. A fresh vault starts with `resources/moc.md` and just two indexes, `index.md` and `resources/index.md`. Other folders get indexes with their first typed note. By default, `init` sets up Git LFS, installs a pre-commit hook and creates one commit. On an existing folder, `init` adds only what is missing. See [vault setup](skills/llm-wiki-para/references/init.md) for editor settings, Git LFS, hooks and other defaults.
 
 ## Note names
 
-Two independent options in `.wiki/kb.yaml` let a vault preserve native filenames and use them as titles.
+Name files in any language, with spaces and mixed case. To use the filename as the note's title too, set this in `.wiki/kb.yaml`.
 
 ```yaml
-filenames: unicode
 titles: filename
 ```
 
-For example, `Python 入门.md` gets `title: "Python 入门"`. Run `kb.py check` to see mismatches and `kb.py check --fix` to update titles and indexes. The [naming rules](skills/llm-wiki-para/references/init.md#file-names) also cover renaming and extraction. Existing vaults default to ASCII slugs and independent display titles.
+For example, `Python 入门.md` gets `title: "Python 入门"`. Run `kb.py check` to see mismatches and `kb.py check --fix` to update titles and indexes. The [naming rules](skills/llm-wiki-para/references/init.md#file-names) also cover renaming and extraction. By default a title is independent of its filename. A vault that wants ASCII slugs can set `filenames: ascii`.
 
 ## Project history
 
@@ -217,7 +227,7 @@ The script and the files it writes into a vault keep the short name `kb`: `kb.py
 
 </details>
 
-## Version 0.2 limits
+## Version 0.3 limits
 
 - There is no automatic converter for existing claude-obsidian vaults. Review existing content before moving it into the new layout.
 - Daily notes and recall are bundled. PDF annotation storage belongs to your reader.
