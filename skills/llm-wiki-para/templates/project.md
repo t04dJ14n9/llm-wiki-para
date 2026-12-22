@@ -5,6 +5,10 @@ description: "{{the outcome, in one sentence}}"
 status: draft
 x-kb-project-status: active
 x-kb-area: "{{area title}}"
+sources:
+  - id: "{{source-id}}"
+    resource: "{{/resources/notes/<source>.md or a URL}}"
+    title: "{{source title}}"
 generated: {by: "{{agent}}", at: "{{now}}"}
 ---
 # {{project title}}
@@ -23,6 +27,8 @@ generated: {by: "{{agent}}", at: "{{now}}"}
 
 ## Background
 
+{{A claim, cited to its source.}}[^{{source-id}}]
+
 ## Plan
 
 ## Related
@@ -37,3 +43,5 @@ generated: {by: "{{agent}}", at: "{{now}}"}
 - [Log](/projects/{{slug}}/log.md)
 - [Decisions](/projects/{{slug}}/decisions.md)
 - [Facts](/projects/{{slug}}/facts.md)
+
+[^{{source-id}}]: [{{source title}}]({{/resources/notes/<source>.md or a URL}})

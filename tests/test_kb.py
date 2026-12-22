@@ -649,6 +649,20 @@ class TestDecisionsFile(KbCase):
     def out(self, v, *args):
         return self.kb("check", "--vault", "personal", *args, ok=None).stdout
 
+    def test_file_with_only_entries(self):
+        v = self.init()
+        self.write(v, "projects/p/overview.md", note("Project", "P", "P.", "[d](/projects/p/decisions.md)"))
+        old = "### 1 A\n\n2026-12-20 · active · me\n\nA.\n"
+        self.write(v, self.PATH, note("Decisions", "P · Decisions", "Decisions.", old))
+        self.kb("index", "--vault", "personal")
+        self.git(v, "add", "-A")
+        self.git(v, "commit", "-qm", "old", "--no-verify")
+        new = "### 2 B\n\n2026-12-21 · active · me\n\nB.\n\n"
+        self.write(v, self.PATH, note("Decisions", "P · Decisions", "Decisions.", new + old))
+        self.assertIn("0 error(s)", self.out(v))
+        self.write(v, self.PATH, note("Decisions", "P · Decisions", "Decisions.", new + old.replace("\nA.\n", "\nChanged.\n")))
+        self.assertNotIn("0 error(s)", self.out(v))
+
     def test_order_and_numbers_without_history(self):
         v = self.init()
         self.put(v, "### 1 A\n\nA.\n\n### 2 B\n\nB.\n")
@@ -2307,6 +2321,7 @@ class TestSetup(KbCase):
         self.kb("setup", "--remove", "--yes")
         self.assertEqual(claude.read_text(encoding="utf-8"), "# Mine\nkeep this\n")
         self.assertIn("## Knowledge vaults", self.kb("setup", "--print").stdout)
+        self.assertIn("The vault's own AGENTS.md wins", self.kb("setup", "--print").stdout)
 
     def test_block_and_hook_name_every_vault_and_code_root(self):
         self.assertIn("VAULT_ROOT and CODE_ROOT", self.kb("setup", "--dry-run").stdout)  # neither is set yet
@@ -3055,6 +3070,10 @@ class TestRepoLayout(unittest.TestCase):
         for skill in ("llm-wiki-para", "llm-wiki-para-daily", "obsidian-markdown", "okf-generate", "okf-consume"):
             text = (ROOT / "skills" / skill / "SKILL.md").read_text(encoding="utf-8")
             self.assertTrue(text.startswith(f"---\nname: {skill}\ndescription: "), skill)
+            self.assertNotRegex(text.split("\n---\n")[0], r"[<>]", f"{skill}: no angle brackets in the frontmatter")
+        versions = {plugin["version"], market["plugins"][0]["version"],
+                    re.search(r'__version__ = "(.+)"', KB.read_text(encoding="utf-8"))[1]}
+        self.assertEqual(len(versions), 1, versions)
         refs = ROOT / "skills/llm-wiki-para/references"
         for line in (ROOT / "skills/llm-wiki-para/SKILL.md").read_text(encoding="utf-8").splitlines():
             for word in line.split():
@@ -3063,6 +3082,8 @@ class TestRepoLayout(unittest.TestCase):
         for t in ("note", "moc", "paper", "book", "article", "talk", "repository", "project", "extract",
                   "todo", "decisions", "decision", "facts", "area", "report"):
             self.assertTrue((ROOT / "skills/llm-wiki-para/templates" / f"{t}.md").is_file(), t)
+        for t in ("note", "report", "project", "decision"):  # the types that make claims of their own
+            self.assertIn("\nsources:\n", (ROOT / "skills/llm-wiki-para/templates" / f"{t}.md").read_text(encoding="utf-8"), t)
         self.assertFalse((ROOT / "skills/llm-wiki-para/templates/tasks.md").exists())
         json.loads((ROOT / "skills/llm-wiki-para/clipper/kb-web-page.json").read_text(encoding="utf-8"))
         for skill in ("obsidian-markdown", "okf-generate", "okf-consume"):
