@@ -5,9 +5,18 @@ description: "{{what the project has to do and has done, in one sentence}}"
 status: draft
 generated: {by: "{{agent}}", at: "{{now}}"}
 ---
-One nested checkbox list of open questions, tasks and subtasks. Tick an item when it's done, keep it here, and add a line to log.md the same day.
 
-- [ ] {{task or milestone}}
+## Open
+
+### {{milestone or topic}}
+
+- [ ] {{task}}
   - [ ] {{subtask}}
   - Blocked on: {{what it waits for}}
 - [ ] {{open question?}}
+
+## Done
+
+### {{finished milestone}}
+
+- [x] {{task}}
