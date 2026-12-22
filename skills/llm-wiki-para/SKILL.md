@@ -82,7 +82,6 @@ Put **analysis, takeaways and recall questions** in concept notes (`type: Note`)
 
 1. Run `kb.py index`, then `kb.py check`. Fill in missing descriptions and fix every error. `kb.py check --fix` applies filename titles when configured, makes links root-relative and regenerates indexes. Repair broken links and link any unreferenced asset from its note. Delete assets only with the user’s approval, using `kb.py check --delete-unreferenced --yes`.
    - After ingest or frontmatter changes, run `kb.py check --okf` with PyYAML or uv. It reports findings in preserved captures and tooling files separately. Use `kb.py check --okf-raw` for every upstream finding. See references/conventions.md for the scope.
-   - Where Node is installed, run `npx --yes markdownlint-cli2` from the vault root. Fix findings in the notes you wrote. Regenerate indexes if the fixes affect their contents.
 2. Stage only the files you touched and the indexes they affected. Name each file in `git add` to avoid staging another session’s changes. Run `kb.py check --staged`. The pre-commit hook rebuilds indexes from staged notes and checks them again. A fresh clone gets the hook when you run `kb.py init`.
 3. `git commit -m "<verb>(<scope>): <what changed>"`, verbs `ingest`, `note`, `decide`, `fact`, `task`, `link`, `archive`, `fix`; scope is the project, area or source slug. Add `Refs: decision-26, fact-207` lines when they apply.
 4. Never push unless the user asks.
