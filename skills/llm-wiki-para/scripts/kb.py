@@ -830,6 +830,15 @@ def note_description(note: Note) -> str:
     return re.sub(r"(?<!\S)(?:https?://|www\.)[^\s<>`]+(?<![.,;:!?])", r"`\g<0>`", note.description)
 
 
+def record_key(rel: str) -> tuple[str, str, int] | None:
+    """(project folder, decisions or facts, number) of a one-note-per-record file, else None."""
+    parts = rel.split("/")
+    name = RECORD_NAME_RE.match(parts[-1])
+    if parts[0] in ("projects", "archives") and len(parts) >= 4 and parts[-2] in RECORD_FOLDERS and name:
+        return "/".join(parts[:-2]), parts[-2], int(name[1])
+    return None
+
+
 def index_body(vault: Path, subdirs: list[Path], children: list[Note]) -> str:
     """A flat directory listing, independent of map topics and display titles.
 
@@ -839,9 +848,16 @@ def index_body(vault: Path, subdirs: list[Path], children: list[Note]) -> str:
     for folder in subdirs:
         target = nfc(folder.relative_to(vault).as_posix()) + "/index.md"
         lines.append(f"- [{escape_text(nfc(folder.name) + '/')}]({link_path(target)})")
-    for note in sorted(children, key=lambda item: nfc(item.path.name)):
+    # Decisions and facts read newest first, with the date and the decision's status.
+    children = sorted(children, key=lambda item: nfc(item.path.name))
+    children.sort(key=lambda item: -(record_key(item.rel) or ("", "", 0))[2])
+    for note in children:
         label = escape_text(nfc(note.path.stem))
-        desc = f" - {note_description(note)}" if note.description else ""
+        facts = [note_description(note)] if note.description else []
+        if record_key(note.rel):
+            keys = ("x-kb-decided", "x-kb-found", "x-kb-decision-status")
+            facts = [str(note.meta[key]) for key in keys if note.meta.get(key)] + facts
+        desc = " - " + " · ".join(facts) if facts else ""
         lines.append(f"- [{label}]({link_path(note.rel)}){desc}")
     return "".join(line + "\n" for line in lines)
 
@@ -1153,7 +1169,9 @@ PROJECT_LOGS = {"facts.md": "Facts"}
 PROJECT_ROOT_FILES = {"overview.md", "moc.md", "index.md", "facts.md", "todo.md", "log.md", "decisions.md"}
 LOG_HEADING_RE = re.compile(r"^#{1,6}(?:[ \t]|$)")
 LOG_DATE_RE = re.compile(r"^## ([0-9]{4}-[0-9]{2}-[0-9]{2})$")
-DECISION_NAME_RE = re.compile(r"^([0-9]{3,})-(.+)\.md$")
+RECORD_NAME_RE = re.compile(r"^([0-9]{3,})-(.+)\.md$")
+# Folders with one numbered note per record, instead of decisions.md and facts.md.
+RECORD_FOLDERS = {"decisions": "Decision", "facts": "Fact"}
 ASCII_SLUG_RE = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 # Legacy subdivisions (8a, 8b-2) stay with their original number.
 # An entry is a ## heading. Older files use ### under a "## Entries" heading.
@@ -1208,7 +1226,8 @@ def project_changes(vault: Path, staged: bool) -> tuple[dict[str, str], dict[str
             continue
         old = next(fields)
         new = next(fields) if status.startswith("R") else old
-        if Path(old).name in PROJECT_LOGS or (Path(old).name in ("log.md", "decisions.md") and old.count("/") >= 2):
+        if (Path(old).name in PROJECT_LOGS or record_key(nfc(old))
+                or (Path(old).name in ("log.md", "decisions.md") and old.count("/") >= 2)):
             logs[new] = old
         a, b = old.partition("/")[2], new.partition("/")[2]
         # Archive and restore keep the path below the project folder; an archive
@@ -1328,6 +1347,8 @@ def check_entry_order(n: Note, rep: Report, prior_path: str | None,
                 e[0] == p[0] and (e[1] == p[1] or migrated_entry(old, p[1], n, e[1], by_rel))
                 for e, p in zip(entries, previous)):
             previous = entries[:len(previous)]
+    if [(k, plain_records(n, b)) for k, b in entries[:len(previous)]] == [(k, plain_records(old, b)) for k, b in previous]:
+        previous = entries[:len(previous)]
     if entries[:len(previous)] != previous:
         rep.err(n.rel, "project log is append-only: keep existing entries intact and append new entries last")
         return
@@ -1337,6 +1358,64 @@ def check_entry_order(n: Note, rep: Report, prior_path: str | None,
             rep.err(n.rel, f"append a new entry with a number greater than {highest}")
             return
         highest = number
+
+
+def plain_records(note: Note, text: str) -> str:
+    """`text` with each link to a record written one way, whether the record is an entry in
+    decisions.md or facts.md or a note of its own, so that splitting a file edits no citation."""
+    for link in reversed(find_links(text)):
+        if link.external:
+            continue
+        path, suffix = link.split()
+        target = resolve_target(note.vault, note.rel, path) or ""
+        key = record_key(target)
+        entry = re.match(r"#([0-9]+)-", suffix)
+        if not key and entry and target.rpartition("/")[2] in ("decisions.md", "facts.md"):
+            key = target.rpartition("/")[0], target.rpartition("/")[2][:-3], int(entry[1])
+        whole = re.fullmatch(r"(.+/(?:decisions|facts))(?:\.md|/index\.md)", target)
+        if key or (whole and not suffix):
+            start, end = link.match.span(3)
+            text = text[:start] + (f"/{key[0]}/{key[1]}#{key[2]}" if key else "/" + whole[1]) + text[end:]
+    return text
+
+
+def record_text(body: str) -> list[str]:
+    """What must not change in a recorded decision or fact: its text, without link targets,
+    footnote definitions and the date line that a note keeps in its frontmatter."""
+    body = re.sub(r"\A\s*[0-9]{4}-[0-9]{2}-[0-9]{2} ·[^\n]*", "", body)
+    body = re.sub(r"^\[\^[^\]\n]+\]:.*$", "", body, flags=re.M)
+    for link in reversed(find_links(body)):
+        start, end = link.match.span(3)
+        body = body[:start] + body[end:]
+    return log_lines(body)
+
+
+def check_records(vault: Path, notes: list[Note], paths: dict[str, str], rep: Report) -> None:
+    """Every committed record in decisions/ or facts/ stays, with its text. So does every entry of
+    a decisions.md or facts.md that the change splits into notes."""
+    now = {(key[0].rpartition("/")[2], key[1], key[2]): n for n in notes if (key := record_key(n.rel))}
+    folders = {key[:2] for key in now}
+    for prior in sorted(set(paths.values())):
+        slug, name = Path(prior).parent.name, Path(prior).name
+        key = record_key(nfc(prior))
+        if not key and (name not in ("decisions.md", "facts.md") or (slug, name[:-3]) not in folders
+                        or any(n.rel == nfc(prior) for n in notes)):
+            continue
+        shown = git(vault, "show", "HEAD:" + prior)
+        if shown.returncode:
+            continue
+        old = Note(vault, vault / prior, shown.stdout)
+        if key:
+            before = [((key[0].rpartition("/")[2], key[1], key[2]), old.body)]
+        else:
+            before = [((slug, name[:-3], number), block.partition("\n")[2]) for number, block in project_entries(old.body)]
+        for record, body in before:
+            label = f"{record[1][:-1]} {record[2]}"
+            if record not in now:
+                rep.err(prior, f"{label} is missing; keep every decision and fact, and never reuse its number")
+            elif record_text(now[record].body) != record_text(body):
+                rep.err(now[record].rel, f"the text of {label} changed; only its status and links may. "
+                                         "Record a correction as a new note that links this one")
 
 
 def decision_entries(body: str) -> dict[str, tuple[int, str]]:
@@ -1409,7 +1488,7 @@ def check_project_log(n: Note, rep: Report, prior_path: str | None,
     prior = git(n.vault, "show", "HEAD:" + prior_path)
     if prior.returncode:
         return
-    new = log_lines(n.text)
+    new = log_lines(plain_records(n, n.text))
 
     def missing(old_text: str) -> str | None:
         it = iter(new)
@@ -1418,38 +1497,40 @@ def check_project_log(n: Note, rep: Report, prior_path: str | None,
                 return line
         return None
 
-    gone = missing(prior.stdout)
+    old = Note(n.vault, n.path, prior.stdout)
+    gone = missing(plain_records(old, prior.stdout))
     if gone is not None:
-        old = Note(n.vault, n.path, prior.stdout)
-        if missing(relocated_log_links(old, by_rel, moves)) is None:
+        if missing(plain_records(old, relocated_log_links(old, by_rel, moves))) is None:
             return
         rep.err(n.rel, f"log.md is append-only: keep every committed line, in order; missing or changed: {gone[:60]!r}")
 
 
-def check_decision_names(notes: list[Note], rep: Report, filenames: str, reported) -> None:
-    """Decision notes in a project's decisions/ folder: NNN-<name>.md, type Decision, unique numbers."""
+def check_record_names(notes: list[Note], rep: Report, filenames: str, reported) -> None:
+    """Notes in a project's decisions/ and facts/ folders: NNN-<name>.md, their own type, unique numbers."""
     numbers: dict[str, dict[int, list[str]]] = {}
     for n in notes:
         parts = n.rel.split("/")
-        if (parts[0] not in ("projects", "archives") or len(parts) < 4 or parts[-2] != "decisions"
+        if (parts[0] not in ("projects", "archives") or len(parts) < 4 or parts[-2] not in RECORD_FOLDERS
                 or "notes" in parts or n.path.name in RESERVED):
             continue
-        m = DECISION_NAME_RE.match(n.path.name)
+        kind = parts[-2][:-1]
+        m = RECORD_NAME_RE.match(n.path.name)
         if not m or (filenames != "unicode" and not ASCII_SLUG_RE.match(m[2])):
             if reported(n.rel):
-                rep.err(n.rel, "name a decision NNN-<slug>.md: a three-digit number, a hyphen and a lowercase ASCII slug"
-                        if filenames != "unicode" else "name a decision NNN-<name>.md: a three-digit number, a hyphen and a name")
+                rep.err(n.rel, f"name a {kind} NNN-<slug>.md: a three-digit number, a hyphen and a lowercase ASCII slug"
+                        if filenames != "unicode" else f"name a {kind} NNN-<name>.md: a three-digit number, a hyphen and a name")
         else:
             numbers.setdefault(n.path.parent.as_posix(), {}).setdefault(int(m[1]), []).append(n.rel)
-        if not n.error and n.type != "Decision" and reported(n.rel):
-            rep.err(n.rel, "a note in decisions/ needs type: Decision")
+        if not n.error and n.type != RECORD_FOLDERS[parts[-2]] and reported(n.rel):
+            rep.err(n.rel, f"a note in {parts[-2]}/ needs type: {RECORD_FOLDERS[parts[-2]]}")
     for folder in numbers.values():
         for number, rels in folder.items():
             if len(rels) > 1:
                 for rel in sorted(rels):
                     if reported(rel):
                         others = ", ".join(r for r in sorted(rels) if r != rel)
-                        rep.err(rel, f"decision number {number:03d} is also used by {others}; numbers are never reused")
+                        kind = rel.split("/")[-2][:-1]
+                        rep.err(rel, f"{kind} number {number:03d} is also used by {others}; numbers are never reused")
 
 
 def title_matches(n: Note) -> bool:
@@ -1526,7 +1607,7 @@ def check_review_dates(vault: Path, notes: list["Note"], by_rel: dict[str, "Note
         warned = set()
         for t in cited:
             tn = by_rel.get(t or "")
-            if tn and tn.meta.get("status") == "deprecated" and t not in warned and t not in kept:
+            if tn and tn.meta.get("status") == "deprecated" and t not in warned and t not in kept and not record_key(t):
                 warned.add(t)
                 sb = tn.meta.get("superseded_by")
                 rep.warn(n.rel, f"cites deprecated {t}" + (f" (superseded by {sb})" if sb else "")
@@ -1594,8 +1675,11 @@ def check_vault(vault: Path, *, only: set[str] | None = None, fix: bool = False)
     log_paths, archive_moves = project_changes(vault, staged)
     for current, prior in list(log_paths.items()):
         log = by_rel.get(nfc(current))
-        if Path(prior).name == "decisions.md":
-            continue  # a project may move to one note per decision
+        if Path(prior).name == "decisions.md" or record_key(nfc(prior)):
+            continue  # see check_records
+        if Path(prior).name == "facts.md" and any(
+                (key := record_key(rel)) and key[:2] == (nfc(str(Path(prior).parent.as_posix())), "facts") for rel in by_rel):
+            continue  # split into one note per fact
         if Path(prior).name == "log.md":
             if not log:
                 # A short log whose links kb.py mv rewrote may not read as a Git rename.
@@ -1622,7 +1706,8 @@ def check_vault(vault: Path, *, only: set[str] | None = None, fix: bool = False)
     def reported(rel: str) -> bool:
         return only is None or rel in only
 
-    check_decision_names(notes, rep, filenames, reported)
+    check_record_names(notes, rep, filenames, reported)
+    check_records(vault, notes, log_paths, rep)
 
     root = by_rel.get("index.md")
     issue = root_index_error(root)

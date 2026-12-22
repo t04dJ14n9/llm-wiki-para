@@ -535,7 +535,8 @@ class TestReviewDates(KbCase):
         self.write(v, "projects/p/decisions/003-c.md", note("Decision", "C", "C.", "C.\n"))
         check = self.kb("check", "--vault", "personal", ok=None).stdout
         self.assertIn("projects/p/facts.md: cites deprecated resources/notes/old.md", check)
-        self.assertIn("projects/p/decisions/002-b.md: cites deprecated projects/p/decisions/001-a.md (superseded by /projects/p/decisions/002-b.md)", check)
+        # A superseded decision stays part of the record, so citing one is ordinary.
+        self.assertNotIn("cites deprecated projects/p/decisions/001-a.md", check)
 
     def test_a_later_change_on_the_same_day_needs_review_again(self):
         v = self.init()
@@ -814,8 +815,8 @@ class TestProjectLayout(KbCase):
         self.assertIn("0 error(s)", r.stdout, r.stdout)
         listing = (base / "decisions/index.md").read_text(encoding="utf-8")
         self.assertEqual(listing.splitlines(), [
-            "- [001-use-plain-text](/projects/p/decisions/001-use-plain-text.md) - Keep the format plain.",
-            "- [002-use-markdown](/projects/p/decisions/002-use-markdown.md) - Markdown replaces plain text.",
+            "- [002-use-markdown](/projects/p/decisions/002-use-markdown.md) - 2026-12-21 · Markdown replaces plain text.",
+            "- [001-use-plain-text](/projects/p/decisions/001-use-plain-text.md) - 2026-12-21 · Keep the format plain.",
         ])
         project_index = (base / "index.md").read_text(encoding="utf-8")
         self.assertIn("- [decisions/](/projects/p/decisions/index.md)", project_index)
@@ -845,7 +846,7 @@ class TestProjectLayout(KbCase):
         v = self.init()
         self.write(v, "projects/p/overview.md", note("Project", "P", "Project P."))
         self.write(v, "projects/p/tasks.md", note("Tasks", "P · Tasks", "Tasks.", "## Entries\n\n### 1 Task\n\n- [x] (2026-12-20) Done.\n"))
-        self.write(v, "projects/p/decisions.md", note("Decisions", "P · Decisions", "Decisions.", "## Entries\n\n### 1 A\n\n2026-12-20 · active · me\n"))
+        self.write(v, "projects/p/decisions.md", note("Decisions", "P · Decisions", "Decisions.", "## Entries\n\n### 1 A\n\n2026-12-20 · active · me\n\nDecided A.\n"))
         facts = self.write(v, "projects/p/facts.md", note("Facts", "P · Facts", "Facts.", "## Entries\n\n### 1 Found it\n\n"
                            "See [task-1](/projects/p/tasks.md#1-task) and [decision-1](/projects/p/decisions.md#1-a).\n"))
         self.kb("index", "--vault", "personal")
@@ -932,6 +933,70 @@ class TestProjectLayout(KbCase):
             self.assertIn("log.md is append-only", self.check_errors(v, "--staged"), text)
         log.unlink()
         self.assertIn("keep log.md", self.check_errors(v))
+
+    def test_split_records_keep_every_entry_and_its_text(self):
+        v = self.init()
+        base = "projects/p"
+        self.write(v, f"{base}/overview.md", note("Project", "P", "Project P."))
+        self.write(v, f"{base}/decisions.md", note("Decisions", "Decisions", "All.",
+                   f"## 2 Use B\n\n2026-12-21 · active · me\n\nReplaces [decision-1](/{base}/decisions.md#1-use-a).\n\n"
+                   "## 1 Use A\n\n2026-12-20 · superseded → decision-2 · me\n\nA is simple.[^s]\n\n[^s]: A source.\n"))
+        self.write(v, f"{base}/facts.md", note("Facts", "Facts", "Found.", "## 1 A is slow\n\n2026-12-20 Measured.\n"))
+        self.write(v, "projects/q/facts.md", note("Facts", "Q facts", "Found.", f"## 1 Same\n\nSee [decision-1](/{base}/decisions.md#1-use-a).\n"))
+        self.write(v, f"{base}/log.md", f"## 2026-12-21\n\n- Chose B, see [decision-2](/{base}/decisions.md#2-use-b), [fact-1](/{base}/facts.md#1-a-is-slow) in [facts](/{base}/facts.md).\n")
+        self.kb("index", "--vault", "personal")
+        self.commit(v)
+        for name in ("decisions.md", "facts.md"):
+            (v / base / name).unlink()
+        new = {"decisions.md#1-use-a": "decisions/001-use-a.md", "decisions.md#2-use-b": "decisions/002-use-b.md",
+               "facts.md#1-a-is-slow": "facts/001-a-is-slow.md", "facts.md)": "facts/index.md)"}
+        for rel in (f"{base}/log.md", "projects/q/facts.md"):
+            text = (v / rel).read_text(encoding="utf-8")
+            for a, b in new.items():
+                text = text.replace(a, b)
+            (v / rel).write_text(text, encoding="utf-8")
+        one = self.write(v, f"{base}/decisions/001-use-a.md", note("Decision", "Use A", "A.", "A is simple.[^s]\n\n[^s]: A source."))
+        self.write(v, f"{base}/decisions/002-use-b.md", note("Decision", "Use B", "B.", f"Replaces [decision-1](/{base}/decisions/001-use-a.md).",
+                   x_kb_decided='"2026-12-21"', x_kb_decision_status="active"))
+        fact = self.write(v, f"{base}/facts/001-a-is-slow.md", note("Fact", "A is slow", "Slow.", "2026-12-20 Measured.", x_kb_found='"2026-12-20"'))
+        self.kb("index", "--vault", "personal")
+        self.assertIn("0 error(s)", self.kb("check", "--vault", "personal").stdout)
+        self.assertEqual((v / base / "decisions/index.md").read_text(encoding="utf-8").splitlines(), [
+            f"- [002-use-b](/{base}/decisions/002-use-b.md) - 2026-12-21 · active · B.",
+            f"- [001-use-a](/{base}/decisions/001-use-a.md) - A."])
+        good = one.read_text(encoding="utf-8")
+        one.write_text(good.replace("A is simple", "A is clever"), encoding="utf-8")
+        self.assertIn("001-use-a.md: the text of decision 1 changed", self.check_errors(v))
+        one.write_text(good, encoding="utf-8")
+        fact.unlink()
+        self.write(v, f"{base}/facts/002-other.md", note("Fact", "Other", "O.", "Other."))
+        self.kb("index", "--vault", "personal")
+        self.assertIn("facts.md: fact 1 is missing", self.check_errors(v))
+        fact.write_text(note("Fact", "A is slow", "Slow.", "2026-12-20 Measured."), encoding="utf-8")
+        self.kb("index", "--vault", "personal")
+        self.git(v, "add", "-A")
+        self.assertIn("0 error(s)", self.kb("check", "--staged", "--vault", "personal").stdout)
+        self.commit(v)
+        # Once a record is a note, its status may change, its text may not, and it stays.
+        one.write_text(good.replace("status: draft", "status: deprecated"), encoding="utf-8")
+        self.assertIn("0 error(s)", self.kb("check", "--vault", "personal").stdout)
+        one.write_text(good.replace("A is simple", "A is clever"), encoding="utf-8")
+        self.assertIn("the text of decision 1 changed", self.check_errors(v))
+        self.git(v, "add", "-A")
+        self.assertIn("the text of decision 1 changed", self.check_errors(v, "--staged"))
+        one.unlink()
+        self.kb("index", "--vault", "personal")
+        self.assertIn("decision 1 is missing", self.check_errors(v))
+
+    def test_fact_names_and_type(self):
+        v = self.init()
+        self.write(v, "projects/p/overview.md", note("Project", "P", "Project P."))
+        self.write(v, "projects/p/facts/1-short.md", note("Fact", "X", "X."))
+        self.write(v, "projects/p/facts/001-plain.md", note("Note", "X", "X."))
+        self.kb("index", "--vault", "personal")
+        out = self.check_errors(v)
+        self.assertIn("facts/1-short.md: name a fact NNN-<name>.md", out)
+        self.assertIn("facts/001-plain.md: a note in facts/ needs type: Fact", out)
 
     def test_decision_names_and_numbers(self):
         v = self.init()
