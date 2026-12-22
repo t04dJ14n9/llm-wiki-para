@@ -355,6 +355,14 @@ LOOKBACK_FILES = {
         "---\ntype: Decision\ntitle: Keep it small\ndescription: Keep the reader small.\nstatus: stable\n"
         "x-kb-decided: \"2026-12-13\"\n---\n\nKeep it small.\n"
     ),
+    "projects/New/facts/002-reads-are-slow.md": (
+        "---\ntype: Fact\ntitle: Reads are slow\ndescription: Reads take a second.\nstatus: stable\n"
+        "x-kb-found: \"2026-12-13\"\n---\n\nMeasured twice.\n"
+    ),
+    "projects/Top/decisions.md": (
+        "---\ntype: Decisions\ntitle: Top decisions\ncreated: 2026-11-01\n---\n\n"
+        "## 1 Use one level\n\n2026-11-20 · active · me\n\nOne level.\n"
+    ),
     "daily/2026-12-17.md": (
         "---\ntype: Daily\ntitle: \"2026-12-17\"\n---\n\n## Log\n\n"
         "- Read [Alpha](/resources/notes/Alpha.md) again.\n- A plain note of the day.\n"
@@ -376,11 +384,14 @@ LOOKBACK_ROWS = [
     ("Reflection", "/daily/2026-12-17.md#reflection", [(3, "daily reflection", "Keep the parser small.")]),
     ("Zeta", "/resources/notes/Zeta.md", [(7, "new Note", "Zeta note")]),
     ("Keep it small", "/projects/New/decisions/004-keep-it-small.md", [(7, "decision", "Keep the reader small.")]),
+    ("Reads are slow", "/projects/New/facts/002-reads-are-slow.md", [(7, "fact", "Reads take a second.")]),
     ("Gamma", "/resources/notes/Gamma.md", [(14, "new Note", "Gamma note")]),
     ("Old log, 2026-11-20", "/archives/2026/Old/log.md#2026-11-20", [(30, "log", "Archived the old reader.")]),
     ("3 Use plain text", "/projects/Demo/decisions.md#3-use-plain-text",
      [(30, "decisions", "3 Use plain text: 2026-11-20 · active · me Keep it plain.")]),
     ("2 Old task", "/projects/Demo/tasks.md#2-old-task", [(30, "tasks", "2 Old task: 2026-11-20 · [ ] Pending.")]),
+    ("1 Use one level", "/projects/Top/decisions.md#1-use-one-level",
+     [(30, "decisions", "1 Use one level: 2026-11-20 · active · me One level.")]),
     ("Epsilon", "/resources/notes/Epsilon.md", [(60, "new Note", "Epsilon note")]),
     ("Delta", "/resources/notes/Delta.md", [(90, "new Note", "Delta note")]),
 ]

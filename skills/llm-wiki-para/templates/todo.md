@@ -6,17 +6,14 @@ status: draft
 generated: {by: "{{agent}}", at: "{{now}}"}
 ---
 
-## Open
-
-### {{milestone or topic}}
+## {{topic}}
 
 - [ ] {{task}}
   - [ ] {{subtask}}
   - Blocked on: {{what it waits for}}
 - [ ] {{open question?}}
+- [x] {{finished task}}
 
-## Done
+## {{another topic}}
 
-### {{finished milestone}}
-
-- [x] {{task}}
+- [ ] {{task}}
