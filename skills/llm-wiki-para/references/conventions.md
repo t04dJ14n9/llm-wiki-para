@@ -72,10 +72,10 @@ The [folder rule in issue #6](https://github.com/t04dJ14n9/llm-wiki-para/issues/
 | `x-kb-extractor` | tool that captured the text, on every source and secondary extract |
 | `x-kb-files` | additional files, each with its Extract note path, original file SHA-256 and role |
 | `stale_after` | date after which the note should be checked again (OKF 5.5), on any note. `kb.py refresh` sets it on web sources; set it to today to recheck one early |
-| `x-kb-review-days` | days between checks of this note, or `never`; on a web source it overrides `review_days` in `.wiki/kb.yaml` (default 90) |
+| `x-kb-review-days` | days between checks of this note, `news` or `pricing` (uses `review_days_short`, default 30), or `never`; overrides the default for the kind of source |
 | `x-kb-text-sha256`, `x-kb-checked`, `x-kb-changed` | written by `kb.py refresh`: hash of the page's text, date of the last check, time the note last changed |
 | `x-kb-reviewed` | time the note was last reread against its sources (`kb.py reviewed`) |
-| `x-kb-history` | deprecated notes this note cites on purpose, as history: `[/path/old.md]` |
+| `x-kb-history` | deprecated notes this note links to on purpose, as history, so `kb.py check` doesn't warn: `[/path/old.md]` |
 
 Keys of llm-wiki-para's own start with `x-kb-`. Keep every key you didn't add; change only the ones you mean to.
 
@@ -101,14 +101,34 @@ x-kb-files:
 
 ## Review dates
 
-Any note can say when it should be checked again in `stale_after` (OKF 5.5). Stale means check again, not wrong. Nothing here depends on a note's type, only on how notes are related. Papers and books get no date by default. A web page, document or video page (an Article or Talk with an `http(s)` `resource`) is due `review_days` after its capture or last check. `review_days` is in `.wiki/kb.yaml` and defaults to 90, and `x-kb-review-days` on the note overrides it.
+Any note can say when it should be checked again in `stale_after` (OKF 5.5). Stale means check again, not wrong. Nothing here depends on a note's type, only on how notes are related. The default interval depends on the kind of source:
 
-- `kb.py refresh` fetches each due source, compares the page's text (not its HTML) with the hash recorded last time and moves `stale_after` forward. It never rewrites captured text. When the text changed, it sets `x-kb-changed` and lists the notes that name the source in `sources`. Re-capture the page as references/ingest.md says. A fetch that fails changes nothing, so the source stays stale. `refresh` is the only command that uses the network; `check` and the pre-commit hook stay offline.
+- Papers and books: no date.
+- Web pages, documents and video pages (an Article or Talk with an `http(s)` `resource`): `review_days` after the capture or last check. `review_days` is in `.wiki/kb.yaml` and defaults to 90.
+- News and pricing pages: add `x-kb-review-days: news` or `x-kb-review-days: pricing`, which uses `review_days_short` (default 30).
+- Any note: `x-kb-review-days` as a number of days, or `never`, overrides the default.
+
+What `kb.py check` reports:
+
+- Stale notes are listed apart, as `due` lines after the warnings, like a review queue. They are not errors and never block a commit.
+- A "needs review" warning on any note whose `sources` names a note that changed after the note's last review. The last review is the latest of `x-kb-reviewed`, `generated.at` and `verified`. The warning is computed each time, never stored as a status. Reread the note against the source, fix it if needed, then run `kb.py reviewed <note>`. A plain body link is not a dependency, so it never triggers this warning.
+- A warning on a live note that links to a deprecated note, or names it in `sources`, with the old note's `superseded_by`. This covers links to superseded decision and fact records too. Update the link, or keep it and list the old note in `x-kb-history` when the note is about history.
+- A link to a stale note gives no warning, since stale isn't wrong.
+- Notes under `archives/` are not kept up to date, so they are never due and never warned. Decision and fact records may cite deprecated notes, since their text stays as written. A project's `log.md` has no frontmatter and isn't a note, so it is never warned.
+
+How to recheck:
+
+- `kb.py refresh` fetches each due source, compares the page's text (not its HTML) with the hash recorded last time and moves `stale_after` forward. It never rewrites captured text. When the text changed, it sets `x-kb-changed` and lists the notes that name the source in `sources`. A fetch that fails changes nothing, so the source stays stale. `refresh` is the only command that uses the network; `check` and the pre-commit hook stay offline.
 - A note without a URL, of any type, is checked by hand: reread it, then run `kb.py refresh <note> --changed` or `--unchanged` to record the outcome. `--changed` sets `x-kb-changed` like a changed page does.
-- `kb.py check` warns about stale notes. It gives a "needs review" warning on any note whose `sources` names a note that changed after the note's last review. The last review is the latest of `x-kb-reviewed`, `generated.at` and `verified`. The warning is computed each time, never stored as a status. Reread the note against the source, fix it if needed, then run `kb.py reviewed <note>`.
-- A plain body link is not a dependency, so it never triggers a needs-review warning.
-- Any note that links to a deprecated note, or names it in `sources`, gets a warning that names its `superseded_by`. Decision and fact notes are exempt, since their text stays as written. Update the link, or keep it and list the old note in `x-kb-history` when the note is about history. A project's `log.md` has no frontmatter and isn't a note, so it is never warned.
-- To recheck a source early, set its `stale_after` to today.
+- To recheck a note early, set its `stale_after` to today.
+
+After a recheck, do one of three things:
+
+1. **Nothing changed:** `refresh` (or `refresh --unchanged`) has already moved `stale_after`. Nothing else to do.
+2. **A small change** that leaves the note's claims standing, such as a new version number: edit the note in place. Git keeps the old text. For a captured page or transcript, re-capture it in place (references/ingest.md), never edit captured text by hand.
+3. **The claim flipped:** write a new note, then retire the old one with `status: deprecated` and `superseded_by` set to the new note. Live notes that still link to the old one get the warning above; update each. For a captured source, the new note is a new capture. For a decision or fact record, whose text never changes, the new note is a new record that replaces the old one (references/projects.md).
+
+After 2 or 3, when the note is a source, reread the notes that list it in `sources` and run `kb.py reviewed` on each.
 
 ## Reading the OKF report
 
