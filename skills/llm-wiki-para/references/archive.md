@@ -8,7 +8,7 @@ Only actionable things move; knowledge never moves.
    The folder's row moves from `projects/index.md` to `archives/index.md`; folder rows are bare links, so there is nothing to fill in. If the last typed note leaves `projects/`, its generated index and root row disappear. The history checks on decisions, facts and `log.md` recognize Git renames between matching project and archive paths and the links `kb.py mv` rewrote. Preserve the text, labels and fragments of earlier entries. A project with `decisions.md` and `facts.md` is archived as it is.
    If `archives/<slug>` already holds material from the project (below), `mv` stops. Move those notes back into the project's `notes/` with `kb.py mv` and merge the two maps first.
 4. **Commit:** `archive(<slug>): <title>`.
-5. **Retire knowledge in place:** an outdated note in `resources/` gets `status: deprecated` and, when a newer note exists, `superseded_by: /resources/notes/<new>.md`. It is never moved or deleted, so links keep working.
+5. **Retire knowledge in place:** an outdated note in `resources/` gets `status: deprecated` and, when a newer note exists, `superseded_by: /resources/notes/<new>.md`. Keep its original path, body and sources. Add a notice linking the replacement above the original text when possible. Omit the old page from current topic maps. Use `kb.py find --include-deprecated` for history.
 6. **Bring back:** `kb.py mv archives/<slug> projects/<slug>` and set `x-kb-project-status: active`.
 
 ## Clearing out an active project

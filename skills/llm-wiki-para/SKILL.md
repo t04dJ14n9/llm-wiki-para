@@ -11,7 +11,7 @@ Vaults live in `<root>/<name>/`, one Git repo each, for every root in `VAULT_ROO
 
 ```
 kb.py find --vaults                 list vaults and their descriptions
-kb.py find <words> [--vault v]      search titles, descriptions, keys (--body for bodies)
+kb.py find <words> [--vault v] [--include-deprecated]      search titles, descriptions, keys (--body for bodies)
 kb.py find --key <url|arXiv|DOI|ISBN|sha256>   or  --file <path>   duplicate check
 kb.py find --repo                   the Repository card for the repo in the current folder
 kb.py check [--staged] [--fix] [--archive] [--okf | --okf-raw]   check the vault and optionally run OKF
@@ -93,7 +93,7 @@ Put **analysis, takeaways and recall questions** in concept notes (`type: Note`)
   - any source (paper, book, deck, document, web page, video, image, inbox note): references/ingest.md
   - reading a PDF with the user: references/reading.md
 - **Code:** the vault never holds code. Repos stay under `CODE_ROOT`; the vault keeps a Repository card and the durable why. references/code-repos.md has the test for what belongs where.
-- **Retire, don't delete:** an outdated note gets `status: deprecated` and `superseded_by: /path/to/new.md`. Finished projects move with `kb.py mv` (references/archive.md).
+- **Retire in place.** Preserve the full body, sources and original path. Set `status: deprecated`, add `superseded_by` when a replacement exists and point readers to it above the historical text. Keep current maps focused on live notes. Default searches resolve old matches to their replacements once. Use `--include-deprecated` for history. Finished projects move with `kb.py mv` (references/archive.md).
 - **Recheck, don't guess** (references/conventions.md, Review dates): web sources carry `stale_after` (90 days; news and pricing 30 with `x-kb-review-days: news` or `pricing`; papers and books none). Run `kb.py refresh` only when the user asks or the vault's rules allow fetching. Any note can be stale and any note can be superseded. After a recheck: no change, just move the date; a small change, edit in place; a flipped claim, write a new note and set the old one to `status: deprecated` with `superseded_by`. When a source changed, reread each note that lists it in `sources`, fix what no longer holds and run `kb.py reviewed <note>`. For a live note's link to a deprecated note, update it to `superseded_by`, or list it in `x-kb-history` when the note is about history. Leave `archives/` alone.
 - **Moves:** always `kb.py mv`, never a bare `git mv`, so links and companion files follow.
 
