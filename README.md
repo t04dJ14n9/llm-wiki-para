@@ -69,6 +69,12 @@ In VS Code Explorer, `AGENTS.md`, `README.md` and `index.md` stay visible togeth
 
 **Keep the history readable.** A project's log and facts only grow. Git records revisions, and session sync only fast-forwards, keeping uncommitted edits. The optional [daily](skills/llm-wiki-para-daily/SKILL.md) and [review](skills/llm-wiki-para-review/SKILL.md) skills bring earlier material back for recall.
 
+## Check the wiki periodically
+
+Ask the agent to [lint the vault](skills/llm-wiki-para/references/content-review.md). It combines structural checks with a review of contradictions, stale claims, duplicate explanations and missing cross-references. Choose a scope or cadence that fits the vault. A review alone leaves the files unchanged.
+
+> Review the last month of edits and their neighbors. Show me which notes answer the same question, what a merge would preserve and where a link would be enough.
+
 ## Find a project
 
 ![The Study plan map in VSCodian, with Projects and Outline open beside it](docs/projects.png)

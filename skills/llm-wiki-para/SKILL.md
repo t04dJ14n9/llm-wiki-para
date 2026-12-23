@@ -1,6 +1,6 @@
 ---
 name: llm-wiki-para
-description: Read and write the user's knowledge vaults, the folders of Markdown notes under VAULT_ROOT (OKF 0.3 bundles kept in Git). Use when the user asks about their projects, decisions, notes or past reading; when something durable is settled (a decision and its reason, a lesson, a how-to, a paper's takeaway); when they drop a paper, book, web page, video or slide deck to ingest; when reading a PDF with them; or to start, check, review, archive in or sync a vault.
+description: Read and write the user's knowledge vaults, the folders of Markdown notes under VAULT_ROOT (OKF 0.3 bundles kept in Git). Use when the user asks about their projects, decisions, notes or past reading; when something durable is settled (a decision and its reason, a lesson, a how-to, a paper's takeaway); when they drop a paper, book, web page, video or slide deck to ingest; when reading a PDF with them; to lint a vault, merge duplicate notes or maintain cross-references; or to start, check, review, archive in or sync a vault.
 ---
 
 # llm-wiki-para: the knowledge vaults
@@ -61,6 +61,10 @@ Start narrow, and never read a large index, map or decision file whole:
 
 Before creating a note, check its map or project for existing coverage. For exact quotes or numbers, read and cite the source note. Use okf-consume for questions about trust, verification or staleness and for other OKF bundles.
 
+## Vault lint and consolidation
+
+For a health check, periodic review, duplicate search, merge or cross-reference cleanup, follow [content review](references/content-review.md). Check links and indexes, then compare the actual claims and their sources. Report findings unless the user authorized edits. During ordinary ingestion and edits, update relevant cross-references and existing summaries as you go.
+
 ## Write
 
 Every change is ordinary file edits, saved as one Git commit (Save, below).
@@ -88,7 +92,6 @@ Put **analysis, takeaways and recall questions** in concept notes (`type: Note`)
 - Keep the **original** in `/assets/<slug>.<ext>` (web pages and videos can stay online). The source note holds the full text after an `Original:` line, which ends with `<!-- markdownlint-disable-file -->`, and a blank line. Set `x-kb-extractor` and summarize in `description` alone. Never edit captured text. For additional files use `--secondary` and list the Extract notes in `x-kb-files` (references/conventions.md).
   - any source (paper, book, deck, document, web page, video, image, inbox note): references/ingest.md
   - reading a PDF with the user: references/reading.md
-- **Content review**, only when the user asks: contradictions, outdated claims, missing notes and gaps. references/content-review.md
 - **Code:** the vault never holds code. Repos stay under `CODE_ROOT`; the vault keeps a Repository card and the durable why. references/code-repos.md has the test for what belongs where.
 - **Retire, don't delete:** an outdated note gets `status: deprecated` and `superseded_by: /path/to/new.md`. Finished projects move with `kb.py mv` (references/archive.md).
 - **Recheck, don't guess** (references/conventions.md, Review dates): web sources carry `stale_after` (90 days; news and pricing 30 with `x-kb-review-days: news` or `pricing`; papers and books none). Run `kb.py refresh` only when the user asks or the vault's rules allow fetching. Any note can be stale and any note can be superseded. After a recheck: no change, just move the date; a small change, edit in place; a flipped claim, write a new note and set the old one to `status: deprecated` with `superseded_by`. When a source changed, reread each note that lists it in `sources`, fix what no longer holds and run `kb.py reviewed <note>`. For a live note's link to a deprecated note, update it to `superseded_by`, or list it in `x-kb-history` when the note is about history. Leave `archives/` alone.
