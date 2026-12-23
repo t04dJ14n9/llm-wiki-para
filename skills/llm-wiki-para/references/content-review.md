@@ -1,13 +1,23 @@
-# Review what the vault says
+# Periodic vault lint
 
-Run this only when the user asks to review a vault's content. `kb.py check` finds broken links, orphans and stale notes; this looks at whether the notes are right and complete. It is unrelated to the llm-wiki-para-review extension, which schedules recall questions.
+[Karpathy's LLM Wiki](https://gist.github.com/karpathy/442a6bf555914893e9891c11519de94f#file-llm-wiki-md) recommends checking the wiki periodically for drift and missing connections. This workflow also checks for duplicate answers. For recall practice see the separate llm-wiki-para-review skill.
 
-1. **Pick a scope** the user agrees to: one map topic, project or area, or what changed lately (`kb.py log --since 30.days`). Don't read a large vault whole.
-2. **Read the notes in scope** and look for:
-   - **Contradictions:** two notes, or a note and its source, that disagree.
-   - **Outdated claims:** something a newer source, decision or fact has replaced, still stated as current.
-   - **Missing notes:** an idea several notes mention and none explains.
-   - **Missing links:** notes on one subject that don't link each other or share a map section.
-   - **Gaps:** a question the notes raise and don't answer, with a source that could.
-3. **Report before changing anything:** a short list, most important first, each with links to the notes and the lines that disagree. Say which scope you read. Don't pad the list; "nothing found" is a result.
-4. **Fix what the user picks**, following the usual writing rules. Handle a contradiction as in ingest.md, step 8. Open questions go in the project's `todo.md`.
+## Choose the pass
+
+- Run on request or on an agreed schedule. A busy vault might benefit from a weekly pass over recent edits and a broader pass after a bulk import. The skill itself schedules nothing.
+- Use the requested scope. For a recurring pass start with changes since the last successful pass, plus their sources, neighbors and inbound links. If there is no baseline, state the window you used. For a whole vault, inventory the maps and indexes first, then read by topic and compare across topics. Report any coverage limits.
+- Record the starting revision and run `kb.py index --check` and `kb.py check` without fixes. Separate structural findings from content findings. A clean check says nothing about whether a claim is current.
+
+## Read for meaning
+
+1. Compare important claims with dated sources and decisions. Distinguish a contradiction from differences in version, environment, audience or time. Flag unsupported claims and questions a specific source could answer.
+2. Look for repeated answers, including different titles for the same question. Search descriptions, headings, shared sources and links. Read the candidate pages before proposing a merge. Shared templates and vocabulary alone are weak evidence.
+3. Check the paths a reader would follow. Look for pages reachable only from an index, important concepts with no explanation, missing links between related topics, and links whose destination no longer supports the surrounding sentence. Suggest a precise link or section where it helps.
+4. Return a short prioritized list with paths, evidence, and a proposed action for each group. Mention scope and omissions. If only asked to lint, stop here. If the user already authorized fixes or merges, carry out that scope without another approval round.
+
+## Apply authorized changes
+
+- Follow the skill's sync and save steps. Keep one concise answer for the same audience and task. Choose the most useful existing entry point. Retain unique steps, caveats, dated corrections, source locators and human edits. Resolve conflicting claims using the evidence rules in ingest.md.
+- Link complementary pages. Preserve original captures, individual messages, distinct measurements, historical records and independent procedures. Synthesize repeated reports from mail into a topic note only within the authorized scope. Leave the mailbox untouched.
+- Use `kb.py mv` for renames. Retire superseded notes with a short pointer and `superseded_by`. Update active inbound links, section anchors, source fields, summaries and maps. Collapse duplicate links. Check references in both directions and retain old targets for immutable history.
+- Regenerate indexes and rerun checks. Inspect the diff for lost evidence, stale counts, dangling anchors and unintended changes. Report what changed and any unresolved conflicts. Use the vault's normal history for the record.
