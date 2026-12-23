@@ -59,15 +59,23 @@ vault/
 └── daily/               Optional plans and review prompts
 ```
 
-**Find a file.** Start at `index.md`. Each index is a flat list of immediate children. Folders come first, then notes in ascending filename order. Each note link shows the filename without `.md` followed by a short description. A folder appears once it contains a Markdown file with a nonempty `type` anywhere in its tree. Maps and extracts count. Use `kb.py find <words>` to search across the vault or `rg` to search the text.
+**Find a file.** Start at `index.md`. Each index is a flat list of immediate children. Folders come first, then notes in ascending filename order. Each note link shows the filename without `.md` followed by a short description. A folder appears when it has an eligible typed note anywhere in its tree. Maps and extracts count. Use `kb.py find <words>` to search across the vault or `rg` to search the text.
 
-**Folder rows.** After adding the first typed note, run `kb.py index`. A folder row is just its name and link, for example `- [study/](/projects/study/index.md)`. To say what a folder holds, write it in a note inside it, such as `overview.md`. Later edits to a note’s description update only the index beside it. Moving the last typed note out of a branch removes its generated indexes and folder rows. Preview changes with `kb.py index --check`.
+**Retired notes.** Keep the original text and sources at the old path. Set `status: deprecated` and point `superseded_by` to the replacement. Active indexes omit retired notes. Historical lists in archives and numbered decision and fact registers stay complete. A search for an old title returns the replacement once. Use `kb.py find <words> --include-deprecated` to see original matches, or `-[status:deprecated]` in Obsidian Search to exclude retired pages.
+
+**Folder rows.** After adding the first eligible note, run `kb.py index`. A folder row is just its name and link, for example `- [study/](/projects/study/index.md)`. To say what a folder holds, write it in a note inside it, such as `overview.md`. Later edits to a note’s description update only the index beside it. Moving or retiring the last listed note in a branch removes its generated indexes and folder rows. Preview changes with `kb.py index --check`.
 
 **Browse by subject.** Open `moc.md` in Outline to see topics and nested subtopics. A Kubernetes map might branch into networking and the control plane. `kb.py check` warns when a map section exceeds 20 direct entries. Set `moc_group_limit` in `.wiki/kb.yaml` to change that threshold.
 
 In VS Code Explorer, `AGENTS.md`, `README.md` and `index.md` stay visible together at the root. Only the root index has OKF frontmatter. The pre-commit hook builds indexes from staged edits. See [folder indexes and migration](skills/llm-wiki-para/references/conventions.md#folder-indexes) for the format and upgrade steps.
 
 **Keep the history readable.** A project's log and facts only grow. Git records revisions, and session sync only fast-forwards, keeping uncommitted edits. The optional [daily](skills/llm-wiki-para-daily/SKILL.md) and [review](skills/llm-wiki-para-review/SKILL.md) skills bring earlier material back for recall.
+
+## Check the wiki periodically
+
+Ask the agent to [lint the vault](skills/llm-wiki-para/references/content-review.md). It combines structural checks with a review of contradictions, stale claims, duplicate explanations and missing cross-references. Choose a scope or cadence that fits the vault. A review alone leaves the files unchanged.
+
+> Review the last month of edits and their neighbors. Show me which notes answer the same question, what a merge would preserve and where a link would be enough.
 
 ## Find a project
 
@@ -156,7 +164,7 @@ Optional start-of-session sync:
 python3 skills/llm-wiki-para/scripts/kb.py init reading --description "Reading notes, papers and study plans."
 ```
 
-In Claude Code, run `/llm-wiki-para:init reading` instead. The vault lives in `reading/` in your first `VAULT_ROOT` folder, `~/vaults/` by default. A fresh vault starts with `resources/moc.md` and just two indexes, `index.md` and `resources/index.md`. Other folders get indexes with their first typed note. By default, `init` sets up Git LFS, installs a pre-commit hook and creates one commit. On an existing folder, `init` adds only what is missing. See [vault setup](skills/llm-wiki-para/references/init.md) for editor settings, Git LFS, hooks and other defaults.
+In Claude Code, run `/llm-wiki-para:init reading` instead. The vault lives in `reading/` in your first `VAULT_ROOT` folder, `~/vaults/` by default. A fresh vault starts with `resources/moc.md` and just two indexes, `index.md` and `resources/index.md`. Other folders get indexes with their first eligible note. By default, `init` sets up Git LFS, installs a pre-commit hook and creates one commit. On an existing folder, `init` adds only what is missing. See [vault setup](skills/llm-wiki-para/references/init.md) for editor settings, Git LFS, hooks and other defaults.
 
 ## Note names
 

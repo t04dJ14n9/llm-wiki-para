@@ -1175,7 +1175,7 @@ class TestCheck(KbCase):
         r = self.kb("check", "--vault", "personal")
         self.assertIn("cites deprecated resources/notes/old.md (superseded by /resources/notes/new.md)", r.stdout)
         listing = (v / "resources/notes/index.md").read_text(encoding="utf-8")
-        self.assertIn("- [old](/resources/notes/old.md) - Old idea.", listing)
+        self.assertNotIn("old.md", listing)
         self.assertNotIn("(deprecated)", listing)
         self.write(v, "resources/notes/old.md", note("Note", "Old", "Old idea.", superseded_by="/resources/notes/nope.md"))
         self.kb("index", "--vault", "personal")
@@ -1305,6 +1305,21 @@ class TestCheck(KbCase):
 
 
 class TestIndex(KbCase):
+    def test_retiring_last_note_prunes_only_generated_indexes(self):
+        v = self.init()
+        path = "resources/notes/retired/old.md"
+        original = note("Note", "Old", "Old.", "Keep the full body.")
+        self.write(v, path, original)
+        self.kb("index", cwd=v)
+        listing = v / "resources/notes/retired/index.md"
+        self.assertTrue(listing.exists())
+        self.write(v, path, original.replace("status: draft", "status: deprecated"))
+        self.kb("index", cwd=v)
+        self.assertFalse(listing.exists())
+        self.assertNotIn("[notes/]", (v / "resources/index.md").read_text(encoding="utf-8"))
+        self.assertIn("Keep the full body.", (v / path).read_text(encoding="utf-8"))
+        self.kb("index", "--check", cwd=v)
+
     @unittest.skipUnless(HAS_GIT, "needs git")
     def test_hook_does_not_silently_stage_a_preexisting_unrelated_stale_index(self):
         v = self.init()
@@ -2410,6 +2425,49 @@ class TestMv(KbCase):
 
 
 class TestFind(KbCase):
+    def test_find_follows_old_titles_and_body_then_deduplicates_before_limit(self):
+        v = self.init()
+        folder = "resources/notes/"
+        for slug, target in (("a", "b.md"), ("b", "/resources/notes/Current%20page.md")):
+            old = note("Report", "Legacy", "Earlier.", "Historical phrase.",
+                       superseded_by=target, resource="https://example.org/retired")
+            self.write(v, folder + slug + ".md", old.replace("status: draft", "status: deprecated"))
+        self.write(v, folder + "Current page.md", note("Note", "Current", "New."))
+        self.write(v, folder + "z.md", note("Note", "Another legacy", "Other."))
+        hits = self.kb("find", "legacy", "--limit", "2", cwd=v).stdout
+        self.assertEqual([line.split("\t")[0] for line in hits.splitlines()],
+                         ["/resources/notes/Current page.md", "/resources/notes/z.md"])
+        self.assertIn("Current page.md", self.kb("find", "historical", "--body", cwd=v).stdout)
+        self.assertEqual(self.kb("find", "legacy", "--type", "Report", cwd=v, ok=False).returncode, 1)
+        history = self.kb("find", "legacy", "--include-deprecated", cwd=v).stdout
+        self.assertEqual(history.count("(deprecated)"), 2)
+        self.assertNotIn("Current page.md", history)
+        exact = self.kb("find", "--key", "https://example.org/retired", cwd=v).stdout
+        self.assertIn("a.md", exact)
+        self.assertNotIn("Current page.md", exact)
+
+    def test_find_skips_unresolvable_replacements(self):
+        v = self.init()
+        self.write(v, "inbox/unfiled.md", note("Note", "Pending", "New."))
+        for name, target in (("a", "b.md"), ("b", "a.md"), ("self", "self.md"),
+                             ("missing", "absent.md"), ("retired", ""),
+                             ("unsafe", "../../../outside.md"), ("pending", "/inbox/unfiled.md")):
+            old = note("Note", "Discontinued", "Past.", **({"superseded_by": target} if target else {}))
+            self.write(v, "resources/notes/" + name + ".md",
+                       old.replace("status: draft", "status: deprecated"))
+        self.assertEqual(self.kb("find", "discontinued", cwd=v, ok=False).returncode, 1)
+        self.assertEqual(self.kb("find", "discontinued", "--include-deprecated", cwd=v).stdout.count("(deprecated)"), 7)
+
+    def test_find_resolves_each_vault_independently(self):
+        for name in ("personal", "work"):
+            v = self.init(name)
+            old = note("Note", "Original", "Old.", superseded_by="/resources/notes/new.md")
+            self.write(v, "resources/notes/old.md", old.replace("status: draft", "status: deprecated"))
+            self.write(v, "resources/notes/new.md", note("Note", name, "New."))
+        hits = self.kb("find", "Original").stdout
+        for name in ("personal", "work"):
+            self.assertIn(name + ":/resources/notes/new.md", hits)
+
     def test_search_and_keys(self):
         v = self.init()
         self.write(v, "resources/notes/fa3.md", note("Paper", "FlashAttention-3", "Fast attention on Hopper.",
