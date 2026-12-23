@@ -22,11 +22,15 @@
 
 ## Folder indexes
 
-Run `kb.py index` at the vault root. A folder gets an `index.md` and a row in its parent when at least one Markdown file in that folder or any descendant has a nonempty string `type`. Maps (`MOC`) and extracts (`Extract`) count. Skip untyped files, `index.md`, `log.md`, dot paths, symlinks, `assets/`, `inbox/` and anything Git ignores.
+Run `kb.py index` at the vault root. A folder gets an `index.md` and a row in its parent when at least one Markdown file in that folder or any descendant has a nonempty string `type` and is eligible for listing. Maps (`MOC`) and extracts (`Extract`) count. Skip untyped files, `index.md`, `log.md`, dot paths, symlinks, `assets/`, `inbox/` and anything Git ignores.
+
+Omit deprecated notes from active indexes. Keep archive indexes and numbered decisions and facts complete. A retired note still participates in link checks. Keep the original body and source metadata in place and link its replacement from the top. Do not change a captured original or a historical record.
+
+`kb.py find` matches the old name, description and optionally body, follows `superseded_by` within that vault, and returns each replacement once before applying the limit. It skips retired notes without a usable replacement, including cycles. The type filter applies to the result. Use `--include-deprecated` for original hits. Exact `--key` and `--file` duplicate checks always show the matching source. Retired hits carry a label. To filter a search in Obsidian, add `-[status:deprecated]`.
 
 Each index lists only **direct children**. The root index always keeps the bundle’s OKF header, including `okf_version`, `title`, `description`, `license` and any other fields. Lower indexes have no frontmatter (OKF §8.1, E004).
 
-Every index body is a single bullet list without headings or generator comments. Put eligible subfolders first in name order, each as a bare link, then all direct typed notes in ascending filename order after Unicode NFC normalization. This includes daily notes, maps and extracts. Use the filename without its final `.md` as the link label and follow it with the note’s one-sentence `description`. Keep titles, types and status labels out of the listing.
+Every index body is a single bullet list without headings or generator comments. Put eligible subfolders first in name order, each as a bare link, then eligible direct typed notes in ascending filename order after Unicode NFC normalization. This includes daily notes, maps and extracts. Use the filename without its final `.md` as the link label and follow it with the note’s one-sentence `description`. Keep titles, types and status labels out of the listing.
 
 For example, `projects/study/index.md` can contain these entries.
 
@@ -44,7 +48,7 @@ A folder row is only the folder’s name and link, with no description. A lower 
 
 - Regeneration rebuilds every row from the folder tree, so a sentence typed after a folder link is dropped.
 - Use `kb.py mv` to rename or move a folder, so that links into it are rewritten.
-- Changing a note’s description updates only its own folder’s index, even deep in the tree. When the last typed note leaves a branch, the generator removes its obsolete indexes and parent rows. It stops at the first ancestor with typed content or at the root. The pre-commit hook reads the staged snapshot.
+- Changing a note’s description updates only its own folder’s index, even deep in the tree. When the last eligible note leaves a branch, the generator removes its obsolete indexes and parent rows. It stops at the first ancestor with listed content or at the root. The pre-commit hook reads the staged snapshot.
 
 `kb.py index --check` previews changes and removals without writing. `kb.py index` and `kb.py check --fix` rebuild listings and prune obsolete generated indexes. They preserve handwritten prose in lower indexes. Both `kb.py index --check` and `kb.py check` flag those pages for review. A page made entirely of headings and local link rows can look generated. Keep custom prose in a note and use maps for curated navigation. Only authored links count toward the orphan check.
 

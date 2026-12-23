@@ -1000,6 +1000,9 @@ def plan_indexes(vault: Path, notes: list[Note] | None = None, tracked: set[str]
         if n.path.name == "index.md":
             indexes[parent] = n
         elif n.path.name not in RESERVED and n.type:
+            # Archives and numbered registers preserve the full historical sequence.
+            if n.meta.get("status") == "deprecated" and not is_archived(n.rel) and not record_key(n.rel):
+                continue
             children.setdefault(parent, []).append(n)
             # Stop at the first shared ancestor. Untyped Markdown, attachments
             # and existing indexes can never keep a branch alive by themselves.
@@ -2648,6 +2651,21 @@ def _meta_values(n: Note) -> list[str]:
     return vals
 
 
+def current_note(n: Note, by_rel: dict[str, Note]) -> Note | None:
+    """Follow local replacements without returning a retired note or looping."""
+    seen = set()
+    while n.meta.get("status") == "deprecated":
+        target = n.meta.get("superseded_by")
+        if n.rel in seen or not isinstance(target, str) or not target:
+            return None
+        seen.add(n.rel)
+        rel = resolve_target(n.vault, n.rel, target)
+        if not rel or rel.startswith("inbox/") or rel not in by_rel:
+            return None
+        n = by_rel[rel]
+    return n
+
+
 def cmd_find(args) -> int:
     if args.vaults:
         vs = list_vaults()
@@ -2681,7 +2699,10 @@ def cmd_find(args) -> int:
     multi = len(vaults) > 1
     want = key_forms(key) if key else set()
     for v in vaults:
-        for n in load_notes(v):
+        notes = load_notes(v)
+        by_rel = {nfc(n.rel): n for n in notes if n.type and not n.error}
+        shown = set()
+        for n in notes:
             if n.type is None or n.error:
                 continue
             if key:
@@ -2700,11 +2721,21 @@ def cmd_find(args) -> int:
                     hay += " " + n.body.lower()
                 if terms and not all(t in hay for t in terms):
                     continue
-                if args.type and n.type.lower() != args.type.lower():
+            # Key and file hashes identify the original source for duplicate checks.
+            if not key and not args.include_deprecated:
+                current = current_note(n, by_rel)
+                if current is None or (repo_url and current.type != "Repository"):
                     continue
+                n = current
+            if not key and not repo_url and args.type and n.type.lower() != args.type.lower():
+                continue
+            if n.rel in shown:
+                continue
+            shown.add(n.rel)
             hits += 1
             prefix = f"{v.name}:" if multi else ""
-            out(f"{prefix}/{n.rel}\t{n.type}\t{n.title}" + (f" - {n.description}" if n.description else ""))
+            label = " (deprecated)" if n.meta.get("status") == "deprecated" else ""
+            out(f"{prefix}/{n.rel}\t{n.type}\t{n.title}{label}" + (f" - {n.description}" if n.description else ""))
             if args.limit and hits >= args.limit:
                 return 0
     return 0 if hits else 1
@@ -3487,6 +3518,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--repo", action="store_true", help="find the Repository card for the repo in the current folder")
     p.add_argument("--type", help="only this type")
     p.add_argument("--body", action="store_true", help="search note bodies too")
+    p.add_argument("--include-deprecated", action="store_true",
+                   help="show matching retired notes instead of following their replacements")
     p.add_argument("--limit", type=int, default=50)
     p.set_defaults(func=cmd_find)
 
