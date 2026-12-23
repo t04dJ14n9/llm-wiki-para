@@ -626,6 +626,46 @@ class TestReviewDates(KbCase):
         self.assertIn("name the notes", self.kb("refresh", "--changed", "--vault", "personal", ok=False).stderr)
 
 
+    def test_live_notes_warn_on_superseded_links_and_archives_and_records_do_not(self):
+        v = self.init()
+        self.write(v, "projects/p/decisions/001-old.md", note("Decision", "Old", "Old.", "2026-12-01 · superseded · me\n\nOld way.\n",
+                   superseded_by='"/projects/p/decisions/002-new.md"').replace("status: draft", "status: deprecated"))
+        self.write(v, "projects/p/decisions/002-new.md", note("Decision", "New", "New.",
+                   "2026-12-02 · active · me\n\nReplaces [Old](/projects/p/decisions/001-old.md).\n"))
+        self.write(v, "projects/p/overview.md", note("Overview", "P", "P.", "We follow [Old](/projects/p/decisions/001-old.md).\n"))
+        self.write(v, "archives/q/overview.md", note("Overview", "Q", "Q.", "We followed [Old](/projects/p/decisions/001-old.md).\n",
+                   stale_after=f'"{self.day(-1)}"'))
+        self.write(v, "resources/notes/stale.md", note("Note", "Stale", "S.", "Text.\n", stale_after=f'"{self.day(-1)}"'))
+        self.write(v, "resources/notes/uses-stale.md", note("Note", "Uses", "U.", "See [Stale](/resources/notes/stale.md).\n"))
+        check = self.kb("check", "--vault", "personal", ok=None).stdout
+        self.assertIn("warning projects/p/overview.md: cites deprecated projects/p/decisions/001-old.md "
+                      "(superseded by /projects/p/decisions/002-new.md)", check)
+        self.assertNotIn("archives/q/overview.md", check)  # archived: neither warned nor due
+        self.assertNotIn("002-new.md: cites", check)  # a record may cite the record it replaces
+        self.assertIn(f"due     resources/notes/stale.md: stale since {self.day(-1)}", check)
+        self.assertNotIn("uses-stale.md: cites", check)  # a link to a stale note is no warning
+        self.assertIn("1 due for a recheck", check)
+        self.assertNotIn("archives/q", self.kb("refresh", "--dry-run", "--vault", "personal", ok=None).stdout)
+        ov = v / "projects/p/overview.md"
+        ov.write_text(ov.read_text(encoding="utf-8").replace("status: draft", "status: draft\nx-kb-history: [/projects/p/decisions/001-old.md]"),
+                      encoding="utf-8")
+        self.assertNotIn("cites deprecated", self.kb("check", "--vault", "personal", ok=None).stdout)
+
+    def test_news_and_pricing_pages_get_the_short_interval(self):
+        v = self.init()
+        page = self.article(v, self.base + "/page", x_kb_review_days="pricing")
+        self.kb("refresh", "resources/notes/page.md", "--vault", "personal")
+        self.assertIn(f'stale_after: "{self.day(30)}"', page.read_text(encoding="utf-8"))
+        with open(v / ".wiki/kb.yaml", "a", encoding="utf-8") as f:
+            f.write("review_days_short: 14\n")
+        self.write(v, ".wiki/kb.yaml", (v / ".wiki/kb.yaml").read_text(encoding="utf-8").replace("review_days_short: 30\n", ""))
+        page.write_text(page.read_text(encoding="utf-8").replace("x-kb-review-days: pricing", "x-kb-review-days: news"), encoding="utf-8")
+        self.kb("refresh", "resources/notes/page.md", "--vault", "personal")
+        self.assertIn(f'stale_after: "{self.day(14)}"', page.read_text(encoding="utf-8"))
+        self.write(v, ".wiki/kb.yaml", (v / ".wiki/kb.yaml").read_text(encoding="utf-8").replace("review_days_short: 14", "review_days_short: soon"))
+        self.assertIn("review_days_short must be", self.kb("check", "--vault", "personal", ok=False).stdout)
+
+
 class TestDecisionsFile(KbCase):
     """decisions.md: numbered, newest first, prepend-only except for the status."""
 
