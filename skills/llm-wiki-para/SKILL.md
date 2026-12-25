@@ -78,7 +78,7 @@ Each note is an OKF 0.3 concept, so the okf-generate skill's Rules apply to ever
 5. Every note states `status`, `stable` included.
 6. Use `kb.py mv` to rewrite links on moves and renames.
 
-Put **analysis, takeaways and recall questions** in concept notes (`type: Note`). Link the source note and cite claims with a page (`[p. 4](/assets/<slug>.pdf#page=4)`), heading or timestamp. For other claims use a `[^id]` footnote whose `id` is in `sources`.
+Put **analysis, takeaways and recall questions** in concept notes (`type: Note`). Link the source note and cite claims with a page (`[p. 4](/assets/<slug>.pdf#page=4)`), heading or timestamp. For other claims, cite `[^id]`, list its `id` in `sources` and define it once in the same note with `[^id]: Source and location.`
 
 - **Where:** Reusable concepts and sources go in `resources/notes/`. Project-specific reports, sources, settings, measurements and examples go in `projects/<slug>/notes/`. Keep `overview.md`, `todo.md`, `log.md`, `decisions/` and `facts/` at the project root (references/projects.md). Link shared knowledge from projects. Keep one idea or source per note.
 - **Maps:** Use one `moc.md` beside each `notes/` folder, including archived projects. Split a topic by subject once it exceeds 20 direct entries. Set `moc_group_limit` in `.wiki/kb.yaml` to change that warning threshold. See [maps](references/conventions.md#maps).
