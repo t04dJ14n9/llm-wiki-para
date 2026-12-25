@@ -2892,6 +2892,60 @@ class TestMvEncodedFrontmatter(KbCase):
         self.assertNotIn("Old", text.split("---")[1].replace("title: Citer", ""))
 
 
+class TestFootnotes(KbCase):
+    def test_sources_and_other_notes_do_not_define_a_footnote(self):
+        v = self.init()
+        text = note("Note", "A", "A.", "One.[^a][^二]\nTwo.[^a]\n\n```md\n[^a]: Example.\n```",
+                    sources='[{id: a, resource: "https://example.org"}]')
+        p = self.write(v, "resources/notes/a.md", text)
+        self.write(v, "resources/notes/b.md", note("Note", "B", "B.", "See.[^a]\n\n[^a]: A source."))
+        self.kb("index", cwd=v)
+        r = self.kb("check", "--fix", cwd=v, ok=False)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("a.md:8: missing footnote definition: [^a]", r.stdout)
+        self.assertIn("a.md:8: missing footnote definition: [^二]", r.stdout)
+        self.assertEqual(r.stdout.count("missing footnote definition"), 2)
+        self.assertEqual(p.read_text(encoding="utf-8"), text)
+
+    def test_repeated_references_multiline_definitions_and_literal_examples(self):
+        v = self.init()
+        body = ("[^a]: Source.\n\nSee.[^a][^二] Again.[^a]\n\n[^二]:\n    More detail.\n\n"
+                "`[^code]` and \\[^escaped] and ^[inline text]. <!-- [^hidden] -->\n"
+                "~~~md\n[^example]\n~~~\n\n> [!note]\n> ```sh\n> [^\"]\n>\n> [^}]\n> ```\n")
+        self.write(v, "resources/notes/a.md", note("Note", "A", '"Example [^meta]"', body))
+        self.write(v, "resources/notes/clip.md", note("Extract", "Clip", "Clip.", "[^raw]"))
+        self.write(v, "inbox/raw.md", "[^raw]")
+        self.kb("index", cwd=v)
+        self.kb("check", cwd=v)
+
+    def test_empty_and_duplicate_definitions_and_real_links(self):
+        v = self.init()
+        body = "Both.[^a][^b]\n\n[^a]: \n[^b]: Text.\n[^b]: [link](/missing.md)"
+        self.write(v, "resources/notes/a.md", note("Note", "A", "A.", body))
+        self.kb("index", cwd=v)
+        r = self.kb("check", cwd=v, ok=False)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("a.md:9: empty footnote definition: [^a]", r.stdout)
+        self.assertIn("a.md:11: duplicate footnote definition: [^b]", r.stdout)
+        self.assertIn("broken link: /missing.md", r.stdout)
+        self.assertEqual(r.stdout.count("broken link"), 1)
+
+    @unittest.skipUnless(HAS_GIT, "git not installed")
+    def test_hook_checks_the_staged_footnote(self):
+        v = self.init()
+        rel = "resources/notes/a.md"
+        broken = note("Note", "A", "A.", "Claim.[^a]", sources='[{id: a, resource: "https://example.org"}]')
+        self.write(v, rel, broken)
+        self.git(v, "add", rel)
+        self.write(v, rel, broken + "\n[^a]: The source.\n")
+        r = self.git(v, "commit", "-m", "missing definition", ok=False)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("missing footnote definition: [^a]", r.stderr + r.stdout)
+        self.git(v, "add", rel)
+        self.write(v, rel, broken)
+        self.git(v, "commit", "-m", "include definition")
+
+
 class TestLinksAfterCode(KbCase):
     def test_bracket_in_code_does_not_hide_a_later_link(self):
         v = self.init()

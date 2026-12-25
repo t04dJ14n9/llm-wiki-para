@@ -40,7 +40,7 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
-__version__ = "0.7.0"
+__version__ = "0.7.1"
 
 HERE = Path(__file__).resolve().parent
 SKILL_DIR = HERE.parent
@@ -660,7 +660,8 @@ def is_index_dir(vault: Path, d: Path) -> bool:
 # full-width space (U+3000) stays part of it.
 LINK_RE = re.compile(r"(!?)\[((?:\\.|[^\]\\])*)\]\(\s*(<[^>\n]*>|[^)\x00-\x20\x7f]*(?:\([^)\x00-\x20\x7f]*\)[^)\x00-\x20\x7f]*)*)([ \t\n]+(?:\"[^\"]*\"|'[^']*'))?[ \t\n]*\)")
 WIKI_RE = re.compile(r"!?\[\[[^\]\n]+\]\]")
-FENCE_RE = re.compile(r"^\s*(```|~~~)")
+FENCE_RE = re.compile(r"^(?:[ \t]*>)*[ \t]*(`{3,}|~{3,})")
+FOOTNOTE_RE = re.compile(r"(?<!\\)\[\^([^\[\]\s]+)\](?!\()")
 SCHEME_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.\-]*:")
 
 
@@ -674,7 +675,7 @@ def code_mask(text: str) -> list[tuple[int, int]]:
         m = FENCE_RE.match(line)
         if fence_start is None and m:
             fence_start, fence_mark = pos, m.group(1)
-        elif fence_start is not None and line.strip().startswith(fence_mark):
+        elif m and m[1].startswith(fence_mark) and not line[m.end():].strip():
             spans.append((fence_start, pos + len(line)))
             fence_start = None
         pos += len(line)
@@ -729,7 +730,8 @@ def find_links(text: str) -> list[Link]:
     spans = code_mask(text)
     defs = []
     for m in REFDEF_RE.finditer(text):
-        if not in_spans(m.start(), spans):
+        # A footnote contains prose. Only actual links in that prose have a target.
+        if not m[2].startswith("^") and not in_spans(m.start(), spans):
             ln = Link(m)
             ln.refdef = True
             defs.append(ln)
@@ -1147,6 +1149,37 @@ class Report:
 
     def stale(self, where: str, msg: str) -> None:
         self.due.append(f"{where}: {msg}")
+
+
+def check_footnotes(n: Note, rep: Report) -> None:
+    """Match named references to Markdown definitions in this body, independently of OKF sources."""
+    if "[^" not in n.body:
+        return
+    spans = code_mask(n.body)
+    spans.extend(m.span() for m in re.finditer(r"<!--.*?-->", n.body, re.S))
+    refs, defs = {}, {}
+    offset = n.text.count("\n", 0, len(n.text) - len(n.body))
+    lines = n.body.split("\n")
+    pos = 0
+    for i, line in enumerate(lines):
+        for m in FOOTNOTE_RE.finditer(line):
+            if in_spans(pos + m.start(), spans):
+                continue
+            label, number = m[0], offset + i + 1
+            if m.start() > 3 or line[:m.start()].strip() or not line.startswith(":", m.end()):
+                refs.setdefault(label, number)
+                continue
+            if label in defs:
+                rep.err(f"{n.rel}:{number}", f"duplicate footnote definition: {label} (first on line {defs[label]})")
+            defs.setdefault(label, number)
+            if not line[m.end() + 1:].strip():
+                following = lines[i + 1] if i + 1 < len(lines) else ""
+                if not following.startswith((" ", "\t")) or not following.strip():
+                    rep.err(f"{n.rel}:{number}", f"empty footnote definition: {label}")
+        pos += len(line) + 1
+    for label, number in refs.items():
+        if label not in defs:
+            rep.err(f"{n.rel}:{number}", f"missing footnote definition: {label}")
 
 
 def staged_files(vault: Path) -> set[str]:
@@ -1789,6 +1822,8 @@ def check_vault(vault: Path, *, only: set[str] | None = None, fix: bool = False)
                 if n.type is None:
                     rep.warn(rel, "no type, so OKF skips it (add type, or move it to inbox/)")
                 else:
+                    if not n.is_extract:
+                        check_footnotes(n, rep)
                     if titles == "filename" and not title_matches(n):
                         rep.err(rel, f"title must match the filename without .md: {n.path.stem!r} (run kb.py check --fix)")
                     for key in ("title", "description", "status"):
