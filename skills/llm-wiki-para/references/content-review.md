@@ -13,7 +13,7 @@
 1. Compare important claims with dated sources and decisions. Distinguish a contradiction from differences in version, environment, audience or time. Flag unsupported claims and questions a specific source could answer.
 2. Look for repeated answers, including different titles for the same question. Search descriptions, headings, shared sources and links. Read the candidate pages before proposing a merge. Shared templates and vocabulary alone are weak evidence.
 3. Check the paths a reader would follow. Look for pages reachable only from an index, important concepts with no explanation, missing links between related topics, and links whose destination no longer supports the surrounding sentence. Suggest a precise link or section where it helps.
-4. Return a short prioritized list with paths, evidence, and a proposed action for each group. Mention scope and omissions. If only asked to lint, stop here. If the user already authorized fixes or merges, carry out that scope without another approval round.
+4. Return a short prioritized list with paths, evidence, and a proposed action for each group. Mention scope and omissions. If only asked to lint, stop here. If the user already authorized fixes or merges, carry out that scope without another approval round. General permission to fix or merge notes never covers [adding, changing or retiring decisions](projects.md#following-decisions).
 
 ## Apply authorized changes
 

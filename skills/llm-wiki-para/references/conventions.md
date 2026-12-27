@@ -126,11 +126,13 @@ How to recheck:
 - A note without a URL, of any type, is checked by hand: reread it, then run `kb.py refresh <note> --changed` or `--unchanged` to record the outcome. `--changed` sets `x-kb-changed` like a changed page does.
 - To recheck a note early, set its `stale_after` to today.
 
-After a recheck, do one of three things:
+If a source calls a project decision into question, [discuss it with the user](projects.md#revisiting-a-decision). Keep the decision in force until the user explicitly confirms the change.
+
+For other notes, choose the appropriate action after a recheck.
 
 1. **Nothing changed:** `refresh` (or `refresh --unchanged`) has already moved `stale_after`. Nothing else to do.
 2. **A small change** that leaves the note's claims standing, such as a new version number: edit the note in place. Git keeps the old text. For a captured page or transcript, re-capture it in place (references/ingest.md), never edit captured text by hand.
-3. **The claim flipped:** write a new note, then retire the old one with `status: deprecated` and `superseded_by` set to the new note. Live notes that still link to the old one get the warning above; update each. For a captured source, the new note is a new capture. For a decision or fact record, whose text never changes, the new note is a new record that replaces the old one (references/projects.md).
+3. **The claim flipped:** write a new note, then retire the old one with `status: deprecated` and `superseded_by` set to the new note. Live notes that still link to the old one get the warning above; update each. For a captured source, the new note is a new capture. For a fact, write a new fact that links to the original without changing its text (references/projects.md).
 
 After 2 or 3, when the note is a source, reread the notes that list it in `sources` and run `kb.py reviewed` on each.
 
