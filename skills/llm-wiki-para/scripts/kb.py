@@ -32,6 +32,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -41,7 +42,7 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
-__version__ = "0.8.0"
+__version__ = "0.8.1"
 
 HERE = Path(__file__).resolve().parent
 SKILL_DIR = HERE.parent
@@ -134,10 +135,39 @@ def write(path: Path, text: str) -> None:
 
 def git(cwd: Path, *args: str, timeout: float | None = None, env: dict | None = None,
         check: bool = False) -> subprocess.CompletedProcess:
+    if timeout is not None:
+        return _git_with_timeout(cwd, args, timeout, env)
     return subprocess.run(
         ["git", *args], cwd=str(cwd), capture_output=True, text=True,
-        encoding="utf-8", errors="replace", timeout=timeout, env=env, check=check,
+        encoding="utf-8", errors="replace", env=env, check=check,
     )
+
+
+def _git_with_timeout(cwd: Path, args: tuple, timeout: float, env: dict | None) -> subprocess.CompletedProcess:
+    """Like subprocess.run, but a timeout also ends git's helper processes.
+
+    subprocess.run kills git alone. A helper that hangs, such as git-upload-pack, then keeps the output pipes open,
+    and on Windows subprocess.run waits for them forever.
+    """
+    p = subprocess.Popen(["git", *args], cwd=str(cwd), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                         text=True, encoding="utf-8", errors="replace", env=env, start_new_session=os.name != "nt")
+    try:
+        stdout, stderr = p.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        else:
+            try:
+                os.killpg(p.pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+        p.kill()
+        try:
+            p.communicate(timeout=2)
+        except subprocess.TimeoutExpired:
+            pass  # a helper outlived its parent: leave the pipes to it
+        raise
+    return subprocess.CompletedProcess(p.args, p.returncode, stdout, stderr)
 
 
 def in_git(vault: Path) -> bool:
@@ -3286,8 +3316,12 @@ def sync_one(vault: Path, timeout: float, push_later: bool = False) -> tuple[str
     try:
         f = git(vault, "fetch", "--quiet", "--no-tags", "--no-recurse-submodules", timeout=timeout, env=env)
         fetched = f.returncode == 0
+        if not fetched and not push_later:
+            print(f.stderr.strip(), file=sys.stderr)
     except subprocess.TimeoutExpired:
         fetched = False
+        if not push_later:
+            print(f"git fetch: no answer in {timeout:g} s", file=sys.stderr)
     counts = git(vault, "rev-list", "--left-right", "--count", "HEAD...@{u}", env=env)
     try:
         ahead, behind = (int(x) for x in counts.stdout.split())
@@ -3348,13 +3382,20 @@ def _lfs_pull(vault: Path) -> str:
 
 
 def _sync_in_background(vault: Path) -> None:
-    _background([sys.executable, str(Path(__file__).resolve()), "sync", "--vault", str(vault)], vault)
+    """Sync in a separate process, whose output goes to kb-sync.log in the Git folder."""
+    cmd = [sys.executable, str(Path(__file__).resolve()), "sync", "--vault", str(vault), "--retry"]
+    try:
+        with open(vault / ".git" / "kb-sync.log", "wb") as log:
+            _background(cmd, vault, log)
+    except OSError:  # .git is a file in a worktree or submodule
+        _background(cmd, vault)
 
 
-def _background(cmd: list[str], cwd: Path) -> None:
-    kw: dict = {"cwd": str(cwd), "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL, "stdin": subprocess.DEVNULL}
+def _background(cmd: list[str], cwd: Path, log=subprocess.DEVNULL) -> None:
+    kw: dict = {"cwd": str(cwd), "stdout": log, "stderr": log, "stdin": subprocess.DEVNULL}
     if os.name == "nt":
-        kw["creationflags"] = 0x00000008 | 0x00000200  # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+        # A hidden console: without any, each git started from there opens its own, and fetches hung now and then.
+        kw["creationflags"] = 0x08000000 | 0x00000200  # CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
     else:
         kw["start_new_session"] = True
     env = dict(os.environ)
@@ -3365,7 +3406,19 @@ def _background(cmd: list[str], cwd: Path) -> None:
         pass
 
 
+RETRY_PAUSES = (3, 15)  # seconds before the second and third try
+
+
 def cmd_sync(args) -> int:
+    if args.retry:
+        # Another Git process, such as automatic maintenance, can hold a lock for a moment.
+        for pause in (*RETRY_PAUSES, 0):
+            state, msg, _ = sync_one(resolve_vault(args.vault), args.timeout)
+            print(f"{datetime.datetime.now():%Y-%m-%d %H:%M:%S} {state}: {msg}", file=sys.stderr, flush=True)
+            if state not in ("ahead", "offline", "locked", "push-failed"):
+                return 0
+            time.sleep(pause)
+        return 1
     if args.vault:
         vaults = [resolve_vault(args.vault)]
     else:
@@ -3711,6 +3764,7 @@ def main(argv: list[str] | None = None) -> int:
     vault_arg(p)
     p.add_argument("--hook", action="store_true", help="session-start output: always exit 0")
     p.add_argument("--background", action="store_true", help="session end: sync the auto_sync vaults in a separate process and return at once")
+    p.add_argument("--retry", action="store_true", help=argparse.SUPPRESS)  # the --background process, with --vault
     p.add_argument("--timeout", type=float, default=8.0, help="seconds per vault fetch")
     p.add_argument("--format", choices=["text", "cursor"], default="text", help="hook output: plain text (Claude Code, Codex) or Cursor's JSON")
     p.set_defaults(func=cmd_sync)

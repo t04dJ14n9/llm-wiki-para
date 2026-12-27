@@ -1,6 +1,7 @@
 """Tests for skills/llm-wiki-para/scripts/kb.py. Standard library only: python tests/test_kb.py -v"""
 from __future__ import annotations
 
+import atexit
 import hashlib
 import json
 import os
@@ -86,9 +87,22 @@ class KbCase(unittest.TestCase):
             self.fail(f"git {' '.join(args)} failed:\n{r.stdout}\n{r.stderr}")
         return r
 
+    prepared = {}  # vault name -> a fresh vault from kb.py init, copied for each test because init is slow
+
     def init(self, name="personal", *extra):
-        self.kb("init", name, "--description", "Test knowledge.", *extra)
-        return self.vaults / name
+        v = self.vaults / name
+        if extra or v.exists() or "VAULT_ROOT" in self.env:
+            self.kb("init", name, "--description", "Test knowledge.", *extra)
+            return v
+        if name not in self.prepared:
+            self.kb("init", name, "--description", "Test knowledge.")
+            keep = Path(tempfile.mkdtemp(prefix="kb-prepared-"))
+            atexit.register(rmtree, keep)
+            shutil.copytree(v, keep / name, symlinks=True)
+            self.prepared[name] = keep / name
+        else:
+            shutil.copytree(self.prepared[name], v, symlinks=True)
+        return v
 
     def write(self, vault, rel, text):
         p = vault / rel
@@ -2737,7 +2751,8 @@ class TestSync(KbCase):
             if len(set(self.heads(v))) == 1:
                 break
             time.sleep(0.1)
-        self.assertEqual(*self.heads(v))
+        log = v / ".git/kb-sync.log"
+        self.assertEqual(*self.heads(v), log.read_text(encoding="utf-8", errors="replace") if log.exists() else "no kb-sync.log")
         time.sleep(0.5)  # let the background process finish before the folder goes
 
     def test_auto_pushes_local_commits(self):
@@ -2807,6 +2822,27 @@ class TestSync(KbCase):
                 self.commit_local_note(v)
                 self.assertNotIn("kb sync:", self.kb("sync", flag).stdout)
                 self.assert_pushed_soon(v)
+
+    def test_timeout_ends_a_hanging_helper(self):
+        code = ("import sys, time, subprocess; sys.path.insert(0, sys.argv[1]); import kb; s = time.time()\n"
+                "try: kb.git(kb.Path('.'), '-c', 'alias.hang=!sleep 30; true', 'hang', timeout=1)\n"
+                "except subprocess.TimeoutExpired: print('timeout', time.time() - s < 15)")
+        r = subprocess.run([sys.executable, "-B", "-c", code, str(KB.parent)], env=self.env, cwd=str(self.tmp), capture_output=True, text=True, timeout=60)
+        self.assertEqual(r.stdout.split(), ["timeout", "True"], r.stderr)
+
+    def test_background_push_tries_again(self):
+        v, _ = self.make_auto_pair()
+        self.commit_local_note(v)
+        lock = self.write(v, ".git/index.lock", "")
+        self.kb("sync", "--background")
+        log = v / ".git/kb-sync.log"
+        for _ in range(400):
+            if "locked:" in log.read_text(encoding="utf-8"):
+                break
+            time.sleep(0.1)
+        lock.unlink()
+        self.assert_pushed_soon(v)
+        self.assertIn("pushed: personal: pushed 1 commit(s)", log.read_text(encoding="utf-8"))
 
     def test_background_leaves_other_vaults_alone(self):
         v, _ = self.make_pair()
