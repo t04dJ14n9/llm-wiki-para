@@ -126,7 +126,24 @@ You get the skills, `/llm-wiki-para:init`, and the SessionStart hook. It syncs e
 
 Every agent with the session-start hook also looks for a newer version on GitHub once a day, and tells you how to update that copy. It sends nothing about you or your vaults and installs nothing by itself. Set `KB_RELEASE_URL` to an empty value to turn the check off.
 
-### Codex, Cursor and Gemini CLI
+### Codex
+
+```sh
+codex plugin marketplace add t04dJ14n9/llm-wiki-para
+codex plugin add llm-wiki-para@llm-wiki-para
+```
+
+Then open `/hooks` in Codex and trust the plugin's hooks: Codex skips them until you do, and again after an update changes them. Codex updates a plugin installed from GitHub by itself when it starts. A plugin installed from a local clone stays as it is until you run `codex plugin add` again.
+
+If you also keep the copies below for Cursor or Gemini CLI, Codex shows each skill twice. Turn a copy off in `~/.codex/config.toml`, one entry per skill, with its full path:
+
+```toml
+[[skills.config]]
+path = "/home/you/.agents/skills/llm-wiki-para/SKILL.md"
+enabled = false
+```
+
+### Cursor and Gemini CLI, or Codex without the plugin
 
 ```sh
 mkdir -p ~/.agents/skills && cp -R skills/. ~/.agents/skills/
@@ -148,7 +165,7 @@ python3 ~/.agents/skills/llm-wiki-para/scripts/kb.py setup --print  # for Cursor
 
 Optional start-of-session sync:
 
-- **Codex:** merge `docs/codex/hooks.json` into `~/.codex/hooks.json`, then trust it once with `/hooks`.
+- **Codex without the plugin:** merge `docs/codex/hooks.json` into `~/.codex/hooks.json`, then trust it once with `/hooks`.
 - **Cursor:** merge `docs/cursor/hooks.json` into `~/.cursor/hooks.json`. Cursor's sessionStart context doesn't always reach the model, so the user-level block also tells the agent to run `kb.py sync` before it writes.
 - **Gemini CLI:** no hook yet; the user-level block in `~/.gemini/GEMINI.md` tells the agent to run `kb.py sync` before it writes.
 
@@ -158,9 +175,9 @@ Optional start-of-session sync:
 
 | | Claude Code | Codex | Cursor | Gemini CLI |
 | --- | --- | --- | --- | --- |
-| Skills | plugin, auto-loaded | `~/.agents/skills/` | `~/.agents/skills/` | `~/.agents/skills/` |
+| Skills | plugin, auto-loaded | plugin, or `~/.agents/skills/` | `~/.agents/skills/` | `~/.agents/skills/` |
 | `/llm-wiki-para:init` | slash command | ask "set up an llm-wiki-para vault"; the skill's references/init.md has the steps | same as Codex | same as Codex |
-| Sync on start | plugin hook | optional `hooks.json`, trusted once | optional `hooks.json`; the user-level line is the backstop | the user-level line |
+| Sync on start | plugin hook | plugin hook, or optional `hooks.json`; trusted in `/hooks` | optional `hooks.json`; the user-level line is the backstop | the user-level line |
 | User-level line | `kb.py setup` writes `~/.claude/CLAUDE.md` | `~/.codex/AGENTS.md` | paste `setup --print` into User Rules | `~/.gemini/GEMINI.md` |
 | PDF viewer tools (optional) | when a viewer's MCP server is configured | same | same | same |
 
@@ -246,7 +263,7 @@ docs/cursor/hooks.json            optional sessionStart hook for Cursor
 tests/run.py                      runs tests/test_kb.py in parallel: python tests/run.py
 ```
 
-`skills/` is the single source of truth: Claude Code loads it through the plugin, and the same folders are copied to `~/.agents/skills/` for Codex, Cursor and Gemini CLI. `scripts/kb.py` lives inside the llm-wiki-para skill so every install carries it.
+`skills/` is the single source of truth: Claude Code and Codex load it through the plugin, and the same folders are copied to `~/.agents/skills/` for Codex, Cursor and Gemini CLI. `scripts/kb.py` lives inside the llm-wiki-para skill so every install carries it.
 
 The script and the files it writes into a vault keep the short name `kb`: `kb.py`, `.wiki/kb.yaml`, the `x-kb-*` frontmatter keys and the `kb:` markers in generated files. Vaults made before the rename keep working unchanged.
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import atexit
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -14,6 +15,7 @@ import time
 import textwrap
 import unittest
 from pathlib import Path
+from unittest import mock
 
 
 def rmtree(path):
@@ -46,6 +48,15 @@ KB = ROOT / "skills" / "llm-wiki-para" / "scripts" / "kb.py"
 HAS_GIT = shutil.which("git") is not None
 
 
+def load_kb():
+    """kb.py as a module, for what a separate process can't show."""
+    spec = importlib.util.spec_from_file_location("kb", KB)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules["kb"] = module
+    spec.loader.exec_module(module)
+    return module
+
+
 def note(type_, title, description, body="", **extra):
     lines = ["---", f"type: {type_}", f"title: {title}", f"description: {description}", "status: draft"]
     lines += [f"{k.replace('_', '-') if k.startswith('x_') else k}: {v}" for k, v in extra.items()]
@@ -67,7 +78,7 @@ class KbCase(unittest.TestCase):
             "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": str(self.home / ".gitconfig"),
             "PYTHONUTF8": "1", "KB_RELEASE_URL": "",
         })
-        for key in ("CODEX_HOME", "VAULT_ROOT", "CODE_ROOT", "XDG_STATE_HOME"):
+        for key in ("CODEX_HOME", "VAULT_ROOT", "CODE_ROOT", "XDG_STATE_HOME", "PLUGIN_ROOT"):
             self.env.pop(key, None)
         (self.home / ".gitconfig").write_text("[init]\n\tdefaultBranch = main\n[protocol \"file\"]\n\tallow = always\n", encoding="utf-8")
 
@@ -558,7 +569,7 @@ class TestReviewDates(KbCase):
         self.write(v, "resources/notes/concept.md", note("Note", "Concept", "A concept.", "Text.\n"))
         derived = self.write(v, "resources/notes/idea.md", note("Note", "Idea", "An idea.", "Body.\n",
                              sources='[{resource: "/resources/notes/concept.md"}]',
-                             generated=f'{{by: test, at: "{self.today}T00:00:01+00:00"}}'))
+                             generated=f'{{by: test, at: "{self.day(-1)}T00:00:01+00:00"}}'))
         self.kb("refresh", "resources/notes/concept.md", "--changed", "--vault", "personal")
         self.assertIn("idea.md: needs review", self.kb("check", "--vault", "personal", ok=None).stdout)
         self.kb("reviewed", "resources/notes/idea.md", "--vault", "personal")
@@ -568,6 +579,32 @@ class TestReviewDates(KbCase):
         self.kb("refresh", "resources/notes/concept.md", "--changed", "--vault", "personal")
         self.assertIn("idea.md: needs review", self.kb("check", "--vault", "personal", ok=None).stdout)
         self.assertIn("x-kb-reviewed:", derived.read_text(encoding="utf-8"))
+
+    @unittest.skipUnless(shutil.which("curl"), "curl not installed")
+    def test_curl_reads_pages_as_urllib_does(self):
+        kb = load_kb()
+        self.pages["/short"] = ("text/html", "<p>cut</p>", 5)
+        with mock.patch.dict(os.environ, {"NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost"}):
+            plain = kb.fetch_text(self.base + "/page")
+            with mock.patch.object(kb, "_needs_curl", return_value=True):
+                self.assertEqual(kb.fetch_text(self.base + "/page"), plain)
+                with self.assertRaisesRegex(OSError, "404"):
+                    kb.fetch_text(self.base + "/missing")
+                with self.assertRaisesRegex(ValueError, "redirected to localhost"):
+                    kb.fetch_text(self.base + "/moved")
+                with self.assertRaises(OSError):
+                    kb.fetch_text(self.base + "/short")
+
+    def test_curl_only_for_a_proxy_reached_over_https(self):
+        kb = load_kb()
+        for proxy, url, expected in (("https://proxy.invalid:8443", "https://example.com/", True),
+                                     ("http://proxy.invalid:8080", "https://example.com/", False),
+                                     ("https://proxy.invalid:8443", "https://inside.example.org/", False),
+                                     ("", "https://example.com/", False)):
+            env = {k: v for k, v in os.environ.items() if not k.lower().endswith("_proxy")}
+            env.update({"https_proxy": proxy, "no_proxy": ".example.org"})
+            with mock.patch.dict(os.environ, env, clear=True):
+                self.assertEqual(kb._needs_curl(url), expected, (proxy, url))
 
     def test_quoted_source_paths_with_spaces(self):
         v = self.init()
@@ -2944,6 +2981,10 @@ class TestReleaseNotice(KbCase):
         clone = self.install("clone", plugin=True)
         (self.home / "clone/.git").mkdir()
         self.assertIn("pull --ff-only", self.hook(script=clone))
+        self.env["PLUGIN_ROOT"] = str(self.home / "codex")
+        codex = self.install("codex", plugin=True)
+        (self.home / "codex/.git").mkdir()  # Codex copies the marketplace's Git folder too
+        self.assertIn("codex plugin marketplace upgrade llm-wiki-para", self.hook(script=codex))
 
     def test_cursor_format(self):
         self.assertIn("99.0.0 is out", json.loads(self.hook("99.0.0", "--format", "cursor"))["additional_context"])
@@ -3628,13 +3669,22 @@ class TestRepoLayout(unittest.TestCase):
         self.assertEqual(plugin["name"], "llm-wiki-para")
         market = json.loads((ROOT / ".claude-plugin/marketplace.json").read_text(encoding="utf-8"))
         self.assertEqual(market["plugins"][0]["source"], "./")
+        native = json.loads((ROOT / "plugin.json").read_text(encoding="utf-8"))  # Codex; the schema allows no other keys
+        self.assertLessEqual(set(native), {"$schema", "name", "version", "description", "author", "homepage", "repository",
+                                           "license", "keywords", "extensions"})
+        self.assertTrue((ROOT / native["extensions"]["com.openai"]["hooks"]).is_file())
+        listed = json.loads((ROOT / ".agents/plugins/marketplace.json").read_text(encoding="utf-8"))
+        self.assertEqual((listed["name"], listed["plugins"][0]["name"], listed["plugins"][0]["source"]["path"]),
+                         (market["name"], native["name"], "./"))
+        self.assertEqual((native["name"], native["license"], native["keywords"]),
+                         (plugin["name"], plugin["license"], plugin["keywords"]))
         hooks = json.loads((ROOT / "hooks/hooks.json").read_text(encoding="utf-8"))
         self.assertIn("SessionStart", hooks["hooks"])
         for skill in ("llm-wiki-para", "llm-wiki-para-daily", "obsidian-markdown", "okf-generate", "okf-consume"):
             text = (ROOT / "skills" / skill / "SKILL.md").read_text(encoding="utf-8")
             self.assertTrue(text.startswith(f"---\nname: {skill}\ndescription: "), skill)
             self.assertNotRegex(text.split("\n---\n")[0], r"[<>]", f"{skill}: no angle brackets in the frontmatter")
-        versions = {plugin["version"], market["plugins"][0]["version"],
+        versions = {plugin["version"], native["version"], market["plugins"][0]["version"],
                     re.search(r'__version__ = "(.+)"', KB.read_text(encoding="utf-8"))[1]}
         self.assertEqual(len(versions), 1, versions)
         refs = ROOT / "skills/llm-wiki-para/references"

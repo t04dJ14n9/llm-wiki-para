@@ -1,0 +1,20 @@
+{
+  "name": "llm-wiki-para",
+  "interface": {
+    "displayName": "LLM Wiki PARA"
+  },
+  "plugins": [
+    {
+      "name": "llm-wiki-para",
+      "source": {
+        "source": "local",
+        "path": "./"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}
