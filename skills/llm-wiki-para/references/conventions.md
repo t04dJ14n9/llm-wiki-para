@@ -209,4 +209,4 @@ To read a link, split its fragment at the first `:~:`: the part before is the PD
 | archive | moving a project or area to archives/ |
 | fix | check errors, typos, metadata |
 
-`kb.py log projects/<slug>` and `git log --grep '(<slug>)'` then show a project's history. Never push unless asked.
+`kb.py log projects/<slug>` and `git log --grep '(<slug>)'` then show a project's history. Never push unless asked, except through `kb.py sync` in a vault with `auto_sync: true`.

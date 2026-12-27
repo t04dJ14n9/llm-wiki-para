@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import textwrap
 import unittest
 from pathlib import Path
@@ -2710,6 +2711,110 @@ class TestSync(KbCase):
         self.git(v, "add", "-A")
         self.git(v, "commit", "-qm", "local", "--no-verify")
         self.assertIn("1 local commit(s) not pushed yet", self.kb("sync").stdout)
+
+    def commit_all(self, v, msg="local"):
+        self.git(v, "add", "-A")
+        self.git(v, "commit", "-qm", msg, "--no-verify")
+
+    def make_auto_pair(self, name="personal"):
+        v, other = self.make_pair(name)
+        p = v / ".wiki/kb.yaml"
+        p.write_text(p.read_text(encoding="utf-8") + "auto_sync: true\n", encoding="utf-8")
+        self.commit_all(v, "auto")
+        self.git(v, "push", "-q")
+        self.git(other, "pull", "-q")
+        return v, other
+
+    def commit_local_note(self, v):
+        self.write(v, "resources/notes/l.md", note("Note", "L", "Local."))
+        self.commit_all(v)
+
+    def heads(self, v):
+        return self.git(v, "rev-parse", "HEAD").stdout, self.git(self.tmp / f"{v.name}.git", "rev-parse", "main").stdout
+
+    def assert_pushed_soon(self, v):
+        for _ in range(400):
+            if len(set(self.heads(v))) == 1:
+                break
+            time.sleep(0.1)
+        self.assertEqual(*self.heads(v))
+        time.sleep(0.5)  # let the background process finish before the folder goes
+
+    def test_auto_pushes_local_commits(self):
+        v, _ = self.make_auto_pair()
+        self.commit_local_note(v)
+        self.assertIn("personal: pushed 1 commit(s)", self.kb("sync").stdout)
+        self.assertEqual(*self.heads(v))
+        self.assertIn("all vaults up to date", self.kb("sync").stdout)
+
+    def test_auto_rebases_and_keeps_uncommitted_edits(self):
+        v, other = self.make_auto_pair()
+        self.push_from(other, "resources/notes/r.md", note("Note", "R", "Remote."))
+        self.commit_local_note(v)
+        self.write(v, "AGENTS.md", "local edit\n")
+        self.write(v, "inbox/new.txt", "untracked\n")
+        out = self.kb("sync", "--vault", "personal").stdout
+        self.assertIn("pulled 1 commit(s) and rebased 1 local one(s)", out)
+        self.assertIn("note(x): remote change", out)
+        self.assertIn("pushed 1 commit(s)", out)
+        self.assertEqual(*self.heads(v))
+        self.assertEqual(self.git(v, "log", "-2", "--format=%s").stdout.splitlines(), ["local", "note(x): remote change"])
+        self.assertEqual((v / "AGENTS.md").read_text(encoding="utf-8"), "local edit\n")
+        self.assertTrue((v / "inbox/new.txt").is_file() and (v / "resources/notes/r.md").is_file())
+        self.assertEqual(len(self.git(v, "worktree", "list").stdout.splitlines()), 1)
+
+    def assert_auto_stops(self, v, reason):
+        before = self.heads(v), self.git(v, "status", "--porcelain").stdout
+        self.assertIn(reason, self.kb("sync", "--vault", v.name, ok=False).stdout)
+        self.assertIn(reason, self.kb("sync", "--hook").stdout)
+        self.assertEqual((self.heads(v), self.git(v, "status", "--porcelain").stdout), before)
+        self.assertEqual(len(self.git(v, "worktree", "list").stdout.splitlines()), 1)
+
+    def test_auto_stops_at_a_conflict(self):
+        v, other = self.make_auto_pair()
+        self.push_from(other, "AGENTS.md", "remote\n")
+        self.write(v, "AGENTS.md", "local\n")
+        self.commit_all(v)
+        self.assert_auto_stops(v, "both sides changed AGENTS.md")
+
+    def test_auto_stops_at_edits_it_would_touch(self):
+        for name, reason in (("edited", "the remote commits change files with uncommitted edits"), ("staged", "some edits are staged")):
+            with self.subTest(name):
+                v, other = self.make_auto_pair(name)
+                self.push_from(other, "AGENTS.md", "remote\n")
+                self.commit_local_note(v)
+                self.write(v, "AGENTS.md", "uncommitted\n")
+                if name == "staged":
+                    self.git(v, "add", "AGENTS.md")
+                self.assert_auto_stops(v, reason)
+                self.assertEqual((v / "AGENTS.md").read_text(encoding="utf-8"), "uncommitted\n")
+
+    def test_auto_push_failure_is_reported_until_it_works(self):
+        v, _ = self.make_auto_pair()
+        hook = self.write(self.tmp / "personal.git", "hooks/pre-receive", "#!/bin/sh\nexit 1\n")
+        hook.chmod(0o755)
+        self.commit_local_note(v)
+        self.assertIn("could not push 1 commit(s)", self.kb("sync", ok=False).stdout)
+        hook.unlink()
+        self.assertIn("the last automatic push failed", self.kb("sync", "--hook").stdout)
+        self.assert_pushed_soon(v)
+        self.assertNotIn("kb sync:", self.kb("sync", "--hook").stdout)
+
+    def test_auto_pushes_in_the_background_from_hooks(self):
+        for flag in ("--hook", "--background"):
+            with self.subTest(flag):
+                v, _ = self.make_auto_pair(flag.strip("-"))
+                self.commit_local_note(v)
+                self.assertNotIn("kb sync:", self.kb("sync", flag).stdout)
+                self.assert_pushed_soon(v)
+
+    def test_background_leaves_other_vaults_alone(self):
+        v, _ = self.make_pair()
+        self.commit_local_note(v)
+        before = self.heads(v)
+        self.assertEqual(self.kb("sync", "--background").stdout, "")
+        time.sleep(1)
+        self.assertEqual(self.heads(v), before)
 
     def test_offline_uses_local_copy(self):
         v, other = self.make_pair()

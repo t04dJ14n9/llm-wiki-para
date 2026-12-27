@@ -189,7 +189,7 @@ kb.py find --vaults | <words> | --key <url|id|sha256> | --file <path> | --repo
 kb.py check [--staged] [--fix] [--archive] [--okf | --okf-raw]
 kb.py index [--check]
 kb.py mv <from> <to>
-kb.py sync [--vault v] [--hook] [--format cursor]
+kb.py sync [--vault v] [--hook] [--background] [--format cursor]
 kb.py log [path] [--since 7.days]
 kb.py refresh [note...] [--dry-run] [--changed | --unchanged]
 kb.py reviewed <note>...
@@ -199,7 +199,9 @@ kb.py extract /assets/<file> [--type TYPE | --secondary] [--title TITLE]
 kb.py setup [--remove] [--yes] [--dry-run] [--print]
 ```
 
-`sync` fetches every vault in parallel (3 s each, no prompts) and only ever fast-forwards a clean vault that is behind. It warns about a vault that is behind with local changes, diverged, or mid-merge, notes unpushed commits, says when it is offline, skips a vault with `index.lock`, and starts `git lfs pull` in the background after a fast-forward. It never merges, rebases, stashes, resets or pushes.
+`sync` fetches every vault in parallel (8 s each, no prompts) and only ever fast-forwards a clean vault that is behind. It warns about a vault that is behind with local changes, diverged, or mid-merge, notes unpushed commits, says when it is offline, skips a vault with `index.lock`, and starts `git lfs pull` in the background after a fast-forward. It never merges, rebases, stashes, resets or pushes, unless the vault turns on automatic sync.
+
+**Automatic sync.** With `auto_sync: true` in a vault's `.wiki/kb.yaml`, `sync` also pushes local commits, after rebasing them when the remote moved. The rebase runs in a temporary worktree, so uncommitted edits stay as they are; when both sides changed the same lines, nothing changes and the agent asks you. It never force-pushes and never commits for you. The Claude Code plugin syncs at session start and session end. The setting is committed with the vault, so it applies to everyone who shares it.
 
 ## Sources
 

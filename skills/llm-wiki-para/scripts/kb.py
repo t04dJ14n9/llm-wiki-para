@@ -34,13 +34,14 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import unicodedata
 import urllib.request
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
-__version__ = "0.7.1"
+__version__ = "0.8.0"
 
 HERE = Path(__file__).resolve().parent
 SKILL_DIR = HERE.parent
@@ -3209,8 +3210,68 @@ def current_vault(vaults: list[Path]) -> Path | None:
     return found[0] if len(found) == 1 else None
 
 
-def sync_one(vault: Path, timeout: float) -> tuple[str, str, str]:
-    """(state, message, revisions the message is about). Only fast-forwards: never merges, rebases, stashes, resets or pushes."""
+PUSH_TIMEOUT = 300
+PUSH_FAILED = "kb-push-failed"  # in the Git folder: why the last automatic push failed
+
+
+def auto_sync(vault: Path) -> bool:
+    return str(vault_settings(vault).get("auto_sync", "")).strip().lower() == "true"
+
+
+def rebase_aside(vault: Path, env: dict) -> str:
+    """Rebase the local commits onto the upstream in a temporary worktree, then move the branch there.
+
+    Uncommitted edits stay as they are. Returns why it could not, with the vault unchanged, or "".
+    """
+    def rev(name: str) -> str:
+        return git(vault, "rev-parse", name, env=env).stdout.strip()
+
+    old, upstream = rev("HEAD"), rev("@{u}")
+    if git(vault, "rev-list", "--merges", f"{upstream}..{old}", env=env).stdout.strip():
+        return "the local commits include a merge"
+    if git(vault, "diff", "--cached", "--quiet", env=env).returncode != 0:
+        return "some edits are staged"  # the reset below would unstage them
+    tmp = Path(tempfile.mkdtemp(prefix="kb-sync-"))
+    side = tmp / "worktree"
+    try:
+        r = git(vault, "worktree", "add", "--quiet", "--detach", str(side), old, env=env)
+        if r.returncode == 0:
+            r = git(side, "rebase", "--quiet", upstream, env=env)
+        if r.returncode != 0:
+            files = git(side, "diff", "--name-only", "--diff-filter=U", env=env).stdout.splitlines() if side.is_dir() else []
+            return f"both sides changed {', '.join(files)}" if files else f"the rebase failed: {(r.stderr or r.stdout).strip()[-200:]}"
+        new = git(side, "rev-parse", "HEAD", env=env).stdout.strip()
+        if rev("HEAD") != old:
+            return "a new commit arrived during the rebase; run sync again"
+        # --keep refuses, changing nothing, when an uncommitted edit is in a file that has to change.
+        if git(vault, "reset", "--quiet", "--keep", new, env=env).returncode != 0:
+            return "the remote commits change files with uncommitted edits"
+        return ""
+    finally:
+        git(vault, "worktree", "remove", "--force", str(side), env=env)
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def push(vault: Path, env: dict) -> str:
+    """Push the current branch to its upstream, never forced. Returns the error, or ""."""
+    branch = git(vault, "symbolic-ref", "--short", "HEAD", env=env).stdout.strip()
+    remote, ref = (git(vault, "config", f"branch.{branch}.{k}", env=env).stdout.strip() for k in ("remote", "merge"))
+    try:
+        r = git(vault, "push", "--quiet", remote, f"HEAD:{ref}", timeout=PUSH_TIMEOUT, env=env)
+    except subprocess.TimeoutExpired:
+        return f"no answer in {PUSH_TIMEOUT} s"
+    if r.returncode == 0:
+        return ""
+    lines = [x for x in r.stderr.splitlines() if x.startswith(("fatal:", "error:", " !", "remote:"))]
+    return " ".join((lines or r.stderr.splitlines() or ["git push failed"])[0].split())[:200]
+
+
+def sync_one(vault: Path, timeout: float, push_later: bool = False) -> tuple[str, str, str]:
+    """(state, message, revisions the message is about). Only fast-forwards: never merges, rebases, stashes, resets or pushes.
+
+    With `auto_sync: true` in the vault's kb.yaml it also rebases local commits when that is clean, and pushes them
+    (`push_later`: in a background process, so that a session does not wait).
+    """
     name = vault.name
     env = _git_env()
     if not in_git(vault):
@@ -3235,12 +3296,35 @@ def sync_one(vault: Path, timeout: float) -> tuple[str, str, str]:
     offline = "" if fetched else " (offline: using the local copy)"
     if behind == 0 and ahead == 0:
         return ("offline", f"{name}: could not reach the remote; using the local copy", "") if not fetched else ("ok", "", "")
+    busy = any((gitdir / x).exists() for x in ("MERGE_HEAD", "rebase-merge", "rebase-apply", "CHERRY_PICK_HEAD"))
+    failed = gitdir / PUSH_FAILED
+    if ahead and fetched and not busy and auto_sync(vault):
+        pulled, revs = "", ""
+        if behind:
+            base = git(vault, "merge-base", "HEAD", "@{u}", env=env).stdout.strip()
+            why = rebase_aside(vault, env)
+            if why:
+                return "diverged", (f"{name}: {ahead} local and {behind} remote commit(s) could not be combined: {why}. Nothing "
+                                    "was changed or pushed. Show the user both sides and ask how to resolve it"), "HEAD..@{u}"
+            pulled, revs = f"{name}: pulled {behind} commit(s) and rebased {ahead} local one(s) onto them{_lfs_pull(vault)}", f"{base}..@{{u}}"
+            ahead = int(git(vault, "rev-list", "--count", "@{u}..HEAD", env=env).stdout.strip() or 0)
+        if not ahead:
+            return "pulled", pulled, revs
+        if push_later:
+            last = f"{name}: the last automatic push failed ({read(failed).strip()}); trying again" if failed.is_file() else ""
+            _sync_in_background(vault)
+            return "pushing", "; ".join(x for x in (pulled, last) if x), revs
+        error = push(vault, env)
+        if error:
+            write(failed, error + "\n")
+            return "push-failed", "; ".join(x for x in (pulled, f"{name}: could not push {ahead} commit(s): {error}") if x), revs
+        failed.unlink(missing_ok=True)
+        return "pushed", "; ".join(x for x in (pulled, f"{name}: pushed {ahead} commit(s)") if x), revs
     if behind and ahead:
         return "diverged", (f"{name}: diverged ({ahead} local, {behind} remote commits); not touched. Show the user the "
                             f"remote commits and ask whether to rebase the local ones{offline}"), "HEAD..@{u}"
     if ahead:
         return "ahead", f"{name}: {ahead} local commit(s) not pushed yet{offline}", ""
-    busy = any((gitdir / x).exists() for x in ("MERGE_HEAD", "rebase-merge", "rebase-apply", "CHERRY_PICK_HEAD"))
     if busy:
         return "busy", f"{name}: {behind} commit(s) behind, but a merge or rebase is in progress; not touched", ""
     old = git(vault, "rev-parse", "HEAD", env=env).stdout.strip()
@@ -3250,15 +3334,21 @@ def sync_one(vault: Path, timeout: float) -> tuple[str, str, str]:
         return "dirty", f"{name}: {behind} commit(s) behind; not pulled, because they change files with uncommitted edits{offline}", "HEAD..@{u}"
     if m.returncode != 0:
         return "error", f"{name}: fast-forward failed: {(m.stderr or m.stdout).strip().splitlines()[-1:]}", ""
-    lfs = ""
+    return "pulled", f"{name}: pulled {behind} commit(s){_lfs_pull(vault)}", f"{old}..HEAD"
+
+
+def _lfs_pull(vault: Path) -> str:
     attrs = vault / ".gitattributes"
-    if attrs.is_file() and "filter=lfs" in read(attrs):
-        if git(vault, "lfs", "version").returncode == 0:
-            _background(["git", "lfs", "pull"], vault)
-            lfs = "; LFS files downloading in the background"
-        else:
-            lfs = "; git-lfs is not installed, so new PDFs stay pointer files"
-    return "pulled", f"{name}: pulled {behind} commit(s){lfs}", f"{old}..HEAD"
+    if not attrs.is_file() or "filter=lfs" not in read(attrs):
+        return ""
+    if git(vault, "lfs", "version").returncode != 0:
+        return "; git-lfs is not installed, so new PDFs stay pointer files"
+    _background(["git", "lfs", "pull"], vault)
+    return "; LFS files downloading in the background"
+
+
+def _sync_in_background(vault: Path) -> None:
+    _background([sys.executable, str(Path(__file__).resolve()), "sync", "--vault", str(vault)], vault)
 
 
 def _background(cmd: list[str], cwd: Path) -> None:
@@ -3280,12 +3370,17 @@ def cmd_sync(args) -> int:
         vaults = [resolve_vault(args.vault)]
     else:
         vaults = list_vaults()
+    if args.background:
+        for v in vaults:
+            if auto_sync(v):
+                _sync_in_background(v)
+        return 0
     lines: list[str] = []
     results: dict[Path, tuple[str, str, str]] = {}
     if vaults and shutil.which("git"):
         with concurrent.futures.ThreadPoolExecutor(max_workers=min(8, len(vaults))) as pool:
-            futs = {pool.submit(sync_one, v, args.timeout): v for v in vaults}
-            done, _ = concurrent.futures.wait(futs, timeout=args.timeout + 2)
+            futs = {pool.submit(sync_one, v, args.timeout, args.hook): v for v in vaults}
+            done, _ = concurrent.futures.wait(futs, timeout=args.timeout + 10 if args.hook else None)
             for fu, v in futs.items():
                 if fu in done and fu.exception() is None:
                     results[v] = fu.result()
@@ -3328,7 +3423,7 @@ def cmd_sync(args) -> int:
         out(ln)
     if not lines:
         out("all vaults up to date")
-    bad = {"diverged", "dirty", "busy", "error"}
+    bad = {"diverged", "dirty", "busy", "error", "push-failed"}
     return 1 if any(results.get(v, ("",))[0] in bad for v in vaults) else 0
 
 
@@ -3612,10 +3707,11 @@ def main(argv: list[str] | None = None) -> int:
     vault_arg(p)
     p.set_defaults(func=cmd_split)
 
-    p = sub.add_parser("sync", help="fetch every vault and fast-forward when safe")
+    p = sub.add_parser("sync", help="fetch every vault and fast-forward when safe; with auto_sync in kb.yaml, also rebase and push")
     vault_arg(p)
     p.add_argument("--hook", action="store_true", help="session-start output: always exit 0")
-    p.add_argument("--timeout", type=float, default=3.0, help="seconds per vault fetch")
+    p.add_argument("--background", action="store_true", help="session end: sync the auto_sync vaults in a separate process and return at once")
+    p.add_argument("--timeout", type=float, default=8.0, help="seconds per vault fetch")
     p.add_argument("--format", choices=["text", "cursor"], default="text", help="hook output: plain text (Claude Code, Codex) or Cursor's JSON")
     p.set_defaults(func=cmd_sync)
 

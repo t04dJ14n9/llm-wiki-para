@@ -39,4 +39,4 @@ A note is recalled when its frontmatter has `x-kb-learned: YYYY-MM-DD` and it ha
 
 ## Save
 
-Commit the daily note as `note(daily): <date>`, as llm-wiki-para-daily does. Never push unless the user asks.
+Commit the daily note as `note(daily): <date>`, as llm-wiki-para-daily does. Never push unless the user asks or the vault has `auto_sync: true`.
