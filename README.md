@@ -118,6 +118,14 @@ Put them in your shell profile, and under `env` in `~/.claude/settings.json` for
 
 You get the skills, `/llm-wiki-para:init`, and the SessionStart hook. It syncs every vault, tells the agent where they are, and lists what it pulled and the last 10 commits of the vault in use: the one around the current folder, or the one whose `repo_hosts` has the current repo's host. It runs again after `/clear` and after compaction.
 
+**Updates.** Claude Code leaves auto-update off for a marketplace like this one. To turn it on, open `/plugin`, **Marketplaces**, `llm-wiki-para`, or set it in `~/.claude/settings.json`:
+
+```json
+{"extraKnownMarketplaces": {"llm-wiki-para": {"source": {"source": "github", "repo": "t04dJ14n9/llm-wiki-para"}, "autoUpdate": true}}}
+```
+
+Every agent with the session-start hook also looks for a newer version on GitHub once a day, and tells you how to update that copy. It sends nothing about you or your vaults and installs nothing by itself. Set `KB_RELEASE_URL` to an empty value to turn the check off.
+
 ### Codex, Cursor and Gemini CLI
 
 ```sh

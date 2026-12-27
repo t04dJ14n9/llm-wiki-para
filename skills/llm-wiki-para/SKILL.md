@@ -24,7 +24,7 @@ kb.py mv <from> <to>                move or rename, with every link (and /assets
 kb.py split projects/<slug>         turn decisions.md and facts.md into one note per entry, with every link (only when the user asks)
 kb.py sync [--vault v]              fetch and fast-forward; with auto_sync also rebase and push
 kb.py log [path] [--since 7.days]   history from Git, in OKF log.md shape
-kb.py refresh [note...] [--dry-run]  refetch due web sources (--changed/--unchanged records a check by hand); lists notes to review; only command that fetches
+kb.py refresh [note...] [--dry-run]  refetch due web sources (--changed/--unchanged records a check by hand); lists notes to review; only command that fetches sources
 kb.py reviewed <note>...            record that a note was reread after its source changed
 kb.py init <name> [--lang zh-CN]    start a vault or add what it lacks (references/init.md)
 kb.py hash <file>                   SHA-256 for x-kb-sha256
