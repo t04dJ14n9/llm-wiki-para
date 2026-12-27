@@ -3435,7 +3435,10 @@ def _release_notice(latest: object) -> str:
     if [int(x) for x in latest.split(".")] <= [int(x) for x in __version__.split(".")]:
         return ""
     root = SKILL_DIR.parent.parent
-    if (root / ".git").exists():
+    if os.environ.get("PLUGIN_ROOT"):  # Codex sets it for plugin hooks; Claude Code doesn't
+        how = ("run `codex plugin marketplace upgrade llm-wiki-para`, then the user starts a new session and trusts the hook "
+               "again in /hooks")
+    elif (root / ".git").exists():
         how = f"run `git -C \"{root.as_posix()}\" pull --ff-only`"
     elif (root / ".claude-plugin" / "plugin.json").is_file():
         how = ("run `claude plugin marketplace update llm-wiki-para` and `claude plugin update llm-wiki-para@llm-wiki-para`, "
@@ -3586,22 +3589,53 @@ def page_text(raw: bytes, content_type: str) -> str:
     return " ".join(unicodedata.normalize("NFC", text).split())
 
 
+FETCH_AGENT = "llm-wiki-para kb.py refresh"
+FETCH_ACCEPT = "text/html,text/plain;q=0.9,*/*;q=0.5"
+FETCH_LIMIT = 10_000_000
+
+
+def _needs_curl(url: str) -> bool:
+    """urllib speaks plain HTTP to a proxy, so it can't use one whose own address is https://."""
+    parts = urlsplit(url)
+    proxy = urllib.request.getproxies().get(parts.scheme, "")
+    return proxy.lower().startswith("https://") and not urllib.request.proxy_bypass(parts.hostname or "")
+
+
+def _fetch_with_curl(url: str, timeout: float) -> tuple[bytes, str, str]:
+    curl = shutil.which("curl")
+    if not curl:
+        raise OSError("the https:// proxy needs curl, which is not installed")
+    with tempfile.TemporaryDirectory(prefix="kb-fetch-") as tmp:
+        body = Path(tmp) / "body"
+        r = subprocess.run([curl, "-fsSL", "--connect-timeout", str(timeout), "--max-time", str(timeout * 3),
+                            "--max-filesize", str(FETCH_LIMIT), "-A", FETCH_AGENT, "-H", f"Accept: {FETCH_ACCEPT}",
+                            "-o", str(body), "-w", "%{url_effective}\n%{content_type}", url],
+                           stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        if r.returncode:
+            raise OSError(r.stderr.strip() or f"curl exit code {r.returncode}")
+        final, _, kind = r.stdout.partition("\n")
+        return body.read_bytes() if body.exists() else b"", kind.strip(), final
+
+
 def fetch_text(url: str, timeout: float = 20) -> str:
-    req = urllib.request.Request(url, headers={"User-Agent": "llm-wiki-para kb.py refresh",
-                                               "Accept": "text/html,text/plain;q=0.9,*/*;q=0.5"})
-    limit = 10_000_000
-    with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 (http and https only, checked by the caller)
-        # A sign-in page answers 200 from another host; its text says nothing about the source.
-        asked, got = (re.sub(r"^www\.", "", urlsplit(u).hostname or "") for u in (url, resp.geturl()))
-        if got != asked:
-            raise ValueError(f"redirected to {got}: sign in, or update resource if the page moved")
-        raw = resp.read(limit + 1)
-        declared = resp.headers.get("Content-Length")
+    limit = FETCH_LIMIT
+    declared = None
+    if _needs_curl(url):
+        raw, kind, final = _fetch_with_curl(url, timeout)  # curl itself reports an incomplete response
+    else:
+        req = urllib.request.Request(url, headers={"User-Agent": FETCH_AGENT, "Accept": FETCH_ACCEPT})
+        with urllib.request.urlopen(req, timeout=timeout) as resp:  # noqa: S310 (http and https only, checked by the caller)
+            raw, kind, final = resp.read(limit + 1), resp.headers.get("Content-Type", ""), resp.geturl()
+            declared = resp.headers.get("Content-Length")
+    # A sign-in page answers 200 from another host; its text says nothing about the source.
+    asked, got = (re.sub(r"^www\.", "", urlsplit(u).hostname or "") for u in (url, final))
+    if got != asked:
+        raise ValueError(f"redirected to {got}: sign in, or update resource if the page moved")
     if len(raw) > limit:
         raise ValueError("page is larger than 10 MB")
     if declared and declared.isdigit() and len(raw) < int(declared):
         raise ValueError(f"incomplete response: {len(raw)} of {declared} bytes")
-    text = page_text(raw, resp.headers.get("Content-Type", ""))
+    text = page_text(raw, kind)
     if not text:
         raise ValueError("no readable text: the page may need a browser")
     return text
