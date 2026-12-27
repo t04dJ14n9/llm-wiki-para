@@ -42,7 +42,7 @@ import urllib.request
 from pathlib import Path
 from urllib.parse import quote, unquote, urlsplit
 
-__version__ = "0.8.1"
+__version__ = "0.9.0"
 
 HERE = Path(__file__).resolve().parent
 SKILL_DIR = HERE.parent
