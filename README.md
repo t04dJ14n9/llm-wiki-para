@@ -235,7 +235,7 @@ skills/okf-generate/              vendored from open-knowledge-format (Apache-2.
 skills/okf-consume/               vendored from open-knowledge-format (Apache-2.0): reading OKF bundles with trust checks
 docs/codex/hooks.json             optional SessionStart hook for Codex
 docs/cursor/hooks.json            optional sessionStart hook for Cursor
-tests/test_kb.py                  python tests/test_kb.py -v
+tests/run.py                      runs tests/test_kb.py in parallel: python tests/run.py
 ```
 
 `skills/` is the single source of truth: Claude Code loads it through the plugin, and the same folders are copied to `~/.agents/skills/` for Codex, Cursor and Gemini CLI. `scripts/kb.py` lives inside the llm-wiki-para skill so every install carries it.
