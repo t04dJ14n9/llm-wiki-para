@@ -1,0 +1,26 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "llm-wiki-para",
+  "version": "0.10.0",
+  "description": "Knowledge vaults of Markdown notes in Git: OKF 0.3 with PARA folders and maps, one full-text note per source, passage links into PDFs, and safe sync at session start.",
+  "author": {
+    "name": "t04dJ14n9",
+    "url": "https://github.com/t04dJ14n9"
+  },
+  "homepage": "https://github.com/t04dJ14n9/llm-wiki-para",
+  "repository": "https://github.com/t04dJ14n9/llm-wiki-para",
+  "license": "MIT",
+  "keywords": ["knowledge-base", "okf", "para", "moc", "obsidian", "markdown", "pdf"],
+  "extensions": {
+    "com.openai": {
+      "hooks": "./hooks/hooks.json",
+      "interface": {
+        "displayName": "LLM Wiki PARA",
+        "shortDescription": "Read and write your knowledge vaults",
+        "developerName": "t04dJ14n9",
+        "category": "Productivity",
+        "websiteURL": "https://github.com/t04dJ14n9/llm-wiki-para"
+      }
+    }
+  }
+}

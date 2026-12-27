@@ -1,5 +1,7 @@
 # Ingest a source
 
+Apply these steps only to material the user chose to ingest. For an approved agent draft, use the note workflow at the end. Keep other drafts and drops in `inbox/` until the user decides.
+
 The examples below use shared resources. For project-specific evidence, use `projects/<slug>/notes/` or `archives/<slug>/notes/` throughout. Pass `--project projects/<slug>` or `--project archives/<slug>` to each `extract` call, including secondary files.
 
 Keep the original in `/assets/` (web pages and videos can stay online) and put the full text, unedited, after the `Original:` line in `resources/notes/<slug>.md`. What you take from it goes in concept notes.
@@ -26,7 +28,7 @@ Keep the original in `/assets/` (web pages and videos can stay online) and put t
 6. **Complete the frontmatter** from `templates/<type>.md`: `resource` (the canonical URL), `authors`, `published`, and the type's keys when known (`x-kb-pages`, `x-kb-isbn`, edition, `x-kb-page-offset`, speakers, channel). Summarize the source in one sentence in `description`. Keep the generated hash, extractor and generation record.
 7. **Link it** from a subject in the sibling `moc.md`. A project may link a reusable source directly in `resources/notes/`.
 8. **Update related notes.** Find what the vault already says on the subject: its section in `moc.md`, then `kb.py find <words>`. Read those notes against the source.
-   - Where the source adds something, add it to the note with a citation. Start a concept note for an important idea that has none.
+   - Where the source adds something, add it to the note with a citation. Draft any new concept note in `inbox/` for separate review.
    - Where the source **contradicts** a note, never overwrite the old claim silently. If the source settles it, correct the note, cite the source and say what changed. If it doesn't, keep both claims in the note, each with its source and date, under a `> [!warning] Conflicting sources` callout.
    - Leave earlier entries in a project's log, decisions and facts alone. Add a new log entry or draft a new fact instead. If a source contradicts a decision, show the user the conflict and follow [revisiting a decision](projects.md#revisiting-a-decision).
    - Skip this step when nothing related exists.
@@ -64,6 +66,6 @@ Afterwards, search the source note with `rg` for exact quotes and numbers. Put a
 
 **Image.** An image is not a source note. Obsidian saves a pasted image straight to `/assets/`. For one dropped in `inbox/`, move it to `/assets/`, named after the note that uses it (a source's files after its slug, a project's after the project slug, as in `/assets/home-lab-network.png`), and embed it from that note: `![alt](/assets/<name>.png)`. `kb.py check` warns about a file in `/assets/` that nothing links to.
 
-**Note written in Obsidian.** New notes land in `inbox/`. Apply the [decision rules](projects.md#following-decisions) before filing any proposed decision. Leave unconfirmed proposals in the inbox. For the remaining notes, pick its type and template, give it a slug, move it with `kb.py mv` to where its type lives (a concept to `resources/notes/`, a project note to `projects/<slug>/notes/`, an area to `areas/`, a confirmed decision to the project’s `decisions/` or its existing `decisions.md`), fill in the frontmatter and link it from a map or project. A drop that is really a source (a clip, a pasted transcript) goes through the steps above instead.
+**Approved inbox note.** Preserve the user's edits. Check [decision approval](projects.md#following-decisions) before filing any proposed decision. Leave unconfirmed proposals in `inbox/`. For each approved note, pick its type and template, give it a slug, move it with `kb.py mv` to where its type lives (a concept to `resources/notes/`, a project note to `projects/<slug>/notes/`, an area to `areas/`, a confirmed decision to the project's `decisions/` or its existing `decisions.md`), fill in the frontmatter and link it from a map or project. A drop that is really a source (a clip, a pasted transcript) goes through the steps above instead.
 
 **Code repository.** The code stays under `CODE_ROOT`; the vault gets a Repository card. See code-repos.md.
