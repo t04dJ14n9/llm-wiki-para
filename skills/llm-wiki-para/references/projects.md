@@ -58,11 +58,37 @@ Cite a record by its number, linking the note: `[decision-4](/projects/<slug>/de
   | withdrawn | 已撤销 | deprecated |
 
 - **Text:** what was decided, what was done (with permalinks) and why. When the user decided, quote their own words as the decision's source.
-- **Replacing a decision:** the new note says which one it replaces, and in full or in part. In the old one change only the status line, `status` and `superseded_by`.
+- **Adding or retiring a decision** requires explicit human confirmation. See [following decisions](#following-decisions) and [revisiting a decision](#revisiting-a-decision).
 
 **A fact** says what happened, what it changes, and the evidence, with the date in `x-kb-found`. To correct one, write a new fact that links it. A fact that matters beyond the project becomes a note in `resources/notes/`.
 
 The text of a record stays as it was written. `kb.py check` compares it with HEAD (`--staged`: the staged version) and errors when a record is missing or its text changed; a decision's status line, link targets, footnote definitions and descriptions may change. It also errors on another file name, a wrong `type` and a duplicate number. A record can cite a deprecated note or record without a warning. A live note that still links to a replaced record is warned, so point it at the new one.
+
+### Following decisions
+
+This section and the next apply to decisions in individual notes and in `decisions.md`, including during reviews, maintenance and unattended work.
+
+- **Find them first.** From a code checkout, start with `kb.py find --repo`. Scan the project's `decisions/index.md` or the headings of `decisions.md`, then read the relevant records before planning or implementing changes. Give delegated agents the same decisions and constraints. If no vault has a matching project, carry on without this step.
+- **What binds.** Follow active decisions and the parts of partly active decisions still in force. Check the status line for scope. Inbox drafts and proposed, paused, superseded or withdrawn decisions do not bind. If active decisions conflict, ask which applies before doing work that depends on the answer.
+- **What needs confirmation.** Only the human user can approve adding a decision or retiring one, including withdrawal without a replacement. Get explicit confirmation of each affected decision and scope before a change, pause, resumption, exception or override, even in part. This covers both records and actions, including changes to code. A replacement needs approval for both the new decision and the parts it displaces.
+- **What counts.** A clear instruction already covering the exact action counts. Don't ask twice. General autonomy, silence, unrelated approvals, successful tests and other agents' recommendations do not count. If a request might conflict with an existing decision, explain the conflict and clarify any unapproved change first.
+- **Proposals and filing.** Until the user confirms the specific decision, keep the proposal in `inbox/` with `status: draft` and a `proposed` status line. Do not number it, add it to `decisions/` or `decisions.md`, or act on it. A request to save a suggestion authorizes a draft only. A single explicit instruction can approve both the decision and its filing. Proposed records already in `decisions/` or `decisions.md` keep their place and number.
+- **On filing a new decision.** Record the approved scope, rationale and the user's words. Use the confirmation date and the approved status. Add `verified` only if the user says they checked the note.
+
+Work within current decisions needs no extra decision approval. Routine choices do not each need a decision record.
+
+### Revisiting a decision
+
+When you think a current decision is no longer the best option, discuss it with the user before changing course.
+
+1. Name the decision and the part at issue. Explain the original rationale, the evidence for reconsidering it, and the trade-offs of keeping it versus an alternative. Ask the user whether to change it.
+2. You may draft a proposal and run authorized, isolated comparisons that leave the decision in force.
+3. Until the user confirms, follow the decision and keep its status intact. Continue independent work. If no human is available, leave the question for the user and defer the conflicting change.
+4. Act only within the confirmed scope. For a replacement, draft the new decision with the reason, the user's quoted confirmation, a link to the old decision and the parts that still apply. When filing, preserve the original decision text.
+   - For full replacement, update only the old status line, `status` and `superseded_by` where supported.
+   - For partial replacement, mark the original partly active and name the changed part in its status line. Leave the rest in force.
+   - Keep a one-time exception limited to the approved case. The standing decision still applies elsewhere.
+   - When withdrawing, pausing or resuming without a replacement, update just the status line and `status` where supported. Record the reason and the user's quoted confirmation in `log.md` or the project's existing `tasks.md`.
 
 ### Single files
 
