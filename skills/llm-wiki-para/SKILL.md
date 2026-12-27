@@ -20,7 +20,7 @@ kb.py extract /assets/<file> [--project projects/<slug>]   source note (--second
 kb.py index [--check]               update folder indexes or preview changes and removals
 kb.py mv <from> <to>                move or rename, with every link (and /assets/<slug>.* and its extracts when a source note is renamed)
 kb.py split projects/<slug>         turn decisions.md and facts.md into one note per entry, with every link (only when the user asks)
-kb.py sync [--vault v]              fetch and fast-forward only; never merges or pushes
+kb.py sync [--vault v]              fetch and fast-forward; with auto_sync also rebase and push
 kb.py log [path] [--since 7.days]   history from Git, in OKF log.md shape
 kb.py refresh [note...] [--dry-run]  refetch due web sources (--changed/--unchanged records a check by hand); lists notes to review; only command that fetches
 kb.py reviewed <note>...            record that a note was reread after its source changed
@@ -41,9 +41,13 @@ Read the vault directly for a quick lookup. For a long one, or an update the use
 
 ## Before writing
 
-Run `kb.py sync --vault <v>` before each round of writing, even if a session hook synced at the start: a session can stay open for hours while others push. It fetches, fast-forwards when it can (uncommitted edits stay as they are) and lists the commits it pulled. Read the ones that touch your topic. Run it once more after you commit. When it can't pull:
+Run `kb.py sync --vault <v>` before each round of writing, even if a session hook synced at the start: a session can stay open for hours while others push. It fetches, fast-forwards when it can (uncommitted edits stay as they are) and lists the commits it pulled. Read the ones that touch your topic. Run it once more after you commit.
 
-- **Diverged** (commits on both sides): show the user the remote commits and ask whether to rebase the local ones. Never merge or rebase without their yes, because other sessions may be building on the local commits.
+With `auto_sync: true` in the vault's `.wiki/kb.yaml`, sync also rebases local commits when nothing conflicts, and pushes them. It never forces, and never touches uncommitted edits. Don't ask before those steps; tell the user only when it reports a problem. Never turn the setting on without the user's yes, and in a shared vault remember that everyone gets it.
+
+When it can't pull:
+
+- **Diverged** (commits on both sides): show the user the remote commits and ask whether to rebase the local ones. Never merge or rebase by hand without their yes, because other sessions may be building on the local commits.
 - **Uncommitted edits in the way:** the edits may be another session's. Tell the user which commits are waiting; never stash, discard or commit edits that aren't yours.
 
 A PDF that starts with `version https://git-lfs` is still an LFS pointer: run `git lfs pull` first.
@@ -103,7 +107,7 @@ Put **analysis, takeaways and recall questions** in concept notes (`type: Note`)
    - After ingest or frontmatter changes, run `kb.py check --okf` with PyYAML or uv. It reports findings in preserved captures and tooling files separately. Use `kb.py check --okf-raw` for every upstream finding. See references/conventions.md for the scope.
 2. Stage only the files you touched and the indexes they affected. Name each file in `git add` to avoid staging another session’s changes. Run `kb.py check --staged`. The pre-commit hook rebuilds indexes from staged notes and checks them again. A fresh clone gets the hook when you run `kb.py init`.
 3. Commit, unless the vault's `AGENTS.md` or the user says to wait for a request; then leave the changes uncommitted and say so. `git commit -m "<verb>(<scope>): <what changed>"`, verbs `ingest`, `note`, `decide`, `fact`, `task`, `link`, `archive`, `fix`; scope is the project, area or source slug. Add `Refs: decision-26, fact-207` lines when they apply.
-4. Never push unless the user asks.
+4. Never push unless the user asks or the vault has `auto_sync: true`, where `kb.py sync` pushes.
 
 Tell the user in one line what you saved and where.
 

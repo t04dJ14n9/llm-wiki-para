@@ -1,5 +1,5 @@
 {
-  "description": "llm-wiki-para: fetch every vault under VAULT_ROOT and fast-forward the ones that are behind, then tell the agent where the vaults are and what changed lately in the one in use.",
+  "description": "llm-wiki-para: fetch every vault under VAULT_ROOT and fast-forward the ones that are behind (and push the ones with auto_sync, again at session end), then tell the agent where the vaults are and what changed lately in the one in use.",
   "hooks": {
     "SessionStart": [
       {
@@ -8,7 +8,18 @@
           {
             "type": "command",
             "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/llm-wiki-para/scripts/kb.py\" sync --hook 2>/dev/null || python \"${CLAUDE_PLUGIN_ROOT}/skills/llm-wiki-para/scripts/kb.py\" sync --hook",
-            "timeout": 15
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/llm-wiki-para/scripts/kb.py\" sync --background 2>/dev/null || python \"${CLAUDE_PLUGIN_ROOT}/skills/llm-wiki-para/scripts/kb.py\" sync --background",
+            "timeout": 10
           }
         ]
       }
