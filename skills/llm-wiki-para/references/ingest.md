@@ -28,7 +28,7 @@ Keep the original in `/assets/` (web pages and videos can stay online) and put t
 8. **Update related notes.** Find what the vault already says on the subject: its section in `moc.md`, then `kb.py find <words>`. Read those notes against the source.
    - Where the source adds something, add it to the note with a citation. Start a concept note for an important idea that has none.
    - Where the source **contradicts** a note, never overwrite the old claim silently. If the source settles it, correct the note, cite the source and say what changed. If it doesn't, keep both claims in the note, each with its source and date, under a `> [!warning] Conflicting sources` callout.
-   - Leave earlier entries in a project's log, decisions and facts alone; add a new entry instead.
+   - Leave earlier entries in a project's log, decisions and facts alone. Add a new log entry or draft a new fact instead. If a source contradicts a decision, show the user the conflict and follow [revisiting a decision](projects.md#revisiting-a-decision).
    - Skip this step when nothing related exists.
 9. **Commit** `ingest(<slug>): <title>`. Tell the user which notes you updated and every contradiction you found.
 
@@ -64,6 +64,6 @@ Afterwards, search the source note with `rg` for exact quotes and numbers. Put a
 
 **Image.** An image is not a source note. Obsidian saves a pasted image straight to `/assets/`. For one dropped in `inbox/`, move it to `/assets/`, named after the note that uses it (a source's files after its slug, a project's after the project slug, as in `/assets/home-lab-network.png`), and embed it from that note: `![alt](/assets/<name>.png)`. `kb.py check` warns about a file in `/assets/` that nothing links to.
 
-**Note written in Obsidian.** New notes land in `inbox/`. File each one: pick its type and template, give it a slug, move it with `kb.py mv` to where its type lives (a concept to `resources/notes/`, a project note to `projects/<slug>/notes/`, an area to `areas/`), fill in the frontmatter and link it from a map or project. A drop that is really a source (a clip, a pasted transcript) goes through the steps above instead.
+**Note written in Obsidian.** New notes land in `inbox/`. Apply the [decision rules](projects.md#following-decisions) before filing any proposed decision. Leave unconfirmed proposals in the inbox. For the remaining notes, pick its type and template, give it a slug, move it with `kb.py mv` to where its type lives (a concept to `resources/notes/`, a project note to `projects/<slug>/notes/`, an area to `areas/`, a confirmed decision to the project’s `decisions/` or its existing `decisions.md`), fill in the frontmatter and link it from a map or project. A drop that is really a source (a clip, a pasted transcript) goes through the steps above instead.
 
 **Code repository.** The code stays under `CODE_ROOT`; the vault gets a Repository card. See code-repos.md.
