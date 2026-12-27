@@ -2533,6 +2533,20 @@ class TestFind(KbCase):
         self.assertIn("fa3.md", self.kb("find", "--key", "deadbeef").stdout)
         self.assertIn("kv.md", self.kb("find", "--type", "Note").stdout)
 
+    def test_pending_note_becomes_searchable_only_after_filing(self):
+        v = self.init()
+        draft = self.write(v, "inbox/lesson.md", note("Note", "Lesson", "An observation.",
+                           "Distinctive phrase", stale_after="2020-01-01"))
+        self.kb("index", cwd=v)
+        self.assertFalse((v / "inbox/index.md").exists())
+        self.assertEqual(self.kb("find", "distinctive", "--body", cwd=v, ok=None).returncode, 1)
+        self.assertNotIn("inbox/lesson.md", self.kb("check", cwd=v).stdout)
+        self.assertEqual(self.kb("refresh", "--dry-run", cwd=v).stdout.strip(), "nothing is due")
+        self.kb("mv", "inbox/lesson.md", "resources/notes/lesson.md", cwd=v)
+        self.assertFalse(draft.exists())
+        self.assertIn("/resources/notes/lesson.md", self.kb("find", "distinctive", "--body", cwd=v).stdout)
+        self.assertIn("lesson.md", (v / "resources/notes/index.md").read_text(encoding="utf-8"))
+
     def test_key_forms_and_inbox(self):
         v = self.init()
         self.write(v, "resources/notes/fa.md", note("Paper", "FA", "FA.", resource="https://arxiv.org/abs/2205.14135"))

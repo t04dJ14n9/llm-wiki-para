@@ -1670,7 +1670,7 @@ def check_review_dates(vault: Path, notes: list["Note"], by_rel: dict[str, "Note
             rep.err(".wiki/kb.yaml", f"{key} must be a whole number of days")
     today = vault_today(vault)
     for n in notes:
-        if not n.type or n.error or not reported(n.rel):
+        if not n.type or n.error or n.rel.startswith("inbox/") or not reported(n.rel):
             continue
         own = n.meta.get("x-kb-review-days")
         if own is not None and not re.fullmatch(REVIEW_DAYS_VALUE, str(own).strip()):
@@ -2769,12 +2769,12 @@ def cmd_find(args) -> int:
         by_rel = {nfc(n.rel): n for n in notes if n.type and not n.error}
         shown = set()
         for n in notes:
-            if n.type is None or n.error:
+            # Even a fully formatted draft is pending until the user files it.
+            if n.type is None or n.error or n.rel.startswith("inbox/"):
                 continue
             if key:
-                top = n.rel.split("/")[0]
-                if top == "inbox" or n.rel.startswith(ASSETS + "/"):
-                    continue  # the drop being ingested is not its own duplicate
+                if n.rel.startswith(ASSETS + "/"):
+                    continue
                 if not any(want & key_forms(x) for x in _meta_values(n)):
                     continue
             elif repo_url:
@@ -2819,7 +2819,8 @@ This folder is an llm-wiki-para knowledge vault and an OKF 0.3 bundle. Use the l
 - Links are Markdown links from the vault root: `[Title](/resources/notes/slug.md)`, spaces as `%20`. No wikilinks.
 - Keep originals and pasted images in `/assets/`. A source note holds the unedited full text after an `Original:` link. Summarize it in one sentence in `description`. Use `kb.py extract --secondary` for additional files and list their Extract notes in `x-kb-files`.
 - Put analysis, takeaways and recall questions in concept notes that link the source note and cite pages or timestamps.
-- Keep reusable notes in `resources/notes/` and project-specific notes in the project’s `notes/` folder. Use one sibling `moc.md` per collection with subject headings and nested subtopics. Split a section when its direct entries exceed `moc_group_limit` (default 20).
+- Save generated notes as drafts in `inbox/` for the user to review. Only file or discard the items they choose. Commit each save and each review decision automatically.
+- Keep filed reusable notes in `resources/notes/` and project-specific notes in the project’s `notes/` folder. Use one sibling `moc.md` per collection with subject headings and nested subtopics. Split a section when its direct entries exceed `moc_group_limit` (default 20).
 - A project folder holds `overview.md`, `todo.md` (checkboxes under a `##` heading per topic, open and done together; finished items stay, ticked), `log.md` (`## YYYY-MM-DD` headings, newest first, append-only), `decisions/` and `facts/` (one numbered note per decision and per fact, `NNN-<title>.md`; recorded text never changes, a correction is a new note) and `moc.md`.
 - An area note states a responsibility and the tools for it. Each project names its area in `x-kb-area`; read that area before working on the project.
 - Knowledge stays in `resources/` for life; finished projects and areas move to `archives/<slug>` with `kb.py mv`.
@@ -3143,7 +3144,7 @@ def block_text() -> str:
 ## Knowledge vaults
 {code}My knowledge vaults live in {show_roots(vault_roots(), '/<name>/')} (one Git repo each). Read a vault's index.md description to pick the right one.
 Before answering about my projects, decisions or past reading, search the relevant vault with the llm-wiki-para skill.
-When we settle something durable (a decision and its reason, a lesson, a how-to, a paper's takeaway), save it to that vault with the llm-wiki-para skill.
+When we settle something durable (a decision and its reason, a lesson, a how-to, a paper's takeaway), use llm-wiki-para to save new notes in that vault’s `inbox/` for my review. Only ingest or discard what I choose. Commit each save automatically.
 The vault's own AGENTS.md wins over the skill, including on when to commit.
 Code-level detail stays in the repo's docs; the vault keeps high-level, lasting knowledge. Work material goes only to the work vault.
 Before writing to a vault, run the llm-wiki-para skill's `scripts/kb.py sync`, even if a session hook already did.
@@ -3642,7 +3643,7 @@ def fetch_text(url: str, timeout: float = 20) -> str:
 
 
 def derived_from(notes: list["Note"], rel: str) -> list[str]:
-    return sorted(n.rel for n in notes if rel in source_targets(n))
+    return sorted(n.rel for n in notes if not n.rel.startswith("inbox/") and rel in source_targets(n))
 
 
 def cmd_refresh(args) -> int:
@@ -3663,7 +3664,7 @@ def cmd_refresh(args) -> int:
     else:
         picked = []
         for n in notes:
-            if not n.type or n.error or is_archived(n.rel):
+            if not n.type or n.error or is_archived(n.rel) or n.rel.startswith("inbox/"):
                 continue
             stale = parse_day(n.meta.get("stale_after"))
             never_checked = web_resource(n) and not n.meta.get("x-kb-text-sha256") and review_days(n, settings)

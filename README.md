@@ -21,9 +21,13 @@
 
 Drop a paper into `inbox/`. Ask your agent to file it, cite the exact passage, and link it to a project. The PDF stays in `assets/`, its full text stays in a source note, and your interpretation goes in a separate note. You can follow a claim back to a page or use Git to see how your thinking changed.
 
+New notes the agent writes go to `inbox/` for review. Each save gets a local Git commit. Ask to review a draft, then choose which notes to ingest or discard. The agent commits that decision automatically. Only filed notes appear in wiki searches, maps and indexes. Nothing is pushed unless you ask or the vault turns on automatic sync.
+
 ## Try a reading workflow
 
-> I put a paper about spaced recall in my inbox. Keep the original, find the passage on review intervals, and link it to my study plan. Show me the changes before committing.
+> I put a paper about spaced recall in my inbox. Keep the original, find the passage on review intervals, and link it to my study plan. Leave your analysis in the inbox for my review.
+
+After you approve the drafts for ingestion, the wiki contains the following files.
 
 | What you can open | What you find |
 | --- | --- |

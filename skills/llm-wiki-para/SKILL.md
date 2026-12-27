@@ -1,6 +1,6 @@
 ---
 name: llm-wiki-para
-description: Read and write the user's knowledge vaults, the folders of Markdown notes under VAULT_ROOT (OKF 0.3 bundles kept in Git). Use before planning or implementing project changes, including code, to find and follow applicable decisions. Use when the user asks about their projects, decisions, notes or past reading; when something durable is settled (a decision and its reason, a lesson, a how-to, a paper's takeaway); when they drop a paper, book, web page, video or slide deck to ingest; when reading a PDF with them; to lint a vault, merge duplicate notes or maintain cross-references; or to start, check, review, archive in or sync a vault.
+description: Read and write the user's knowledge vaults (OKF 0.3 Markdown under VAULT_ROOT, kept in Git). Use before planning or implementing project changes, including code, to find and follow applicable decisions. Also use for questions about projects, decisions, notes or past reading, for recording durable knowledge, for reading and ingesting sources such as papers, books, PDFs, web pages, videos and slide decks, for reviewing, filing or discarding inbox drafts, and for vault lint, consolidation, cross-references, setup, checks, archiving and sync.
 ---
 
 # llm-wiki-para: the knowledge vaults
@@ -67,13 +67,20 @@ Start narrow, and never read a large index, map or decision file whole:
 
 Before creating a note, check its map or project for existing coverage. For exact quotes or numbers, read and cite the source note. Use okf-consume for questions about trust, verification or staleness and for other OKF bundles.
 
+## Review new notes in the inbox
+
+- **Capture.** Save each new agent-written note in `inbox/<slug>.md` with its template, `status: draft`, sources and generation record. This includes lessons, reading notes, decisions and facts. Check the inbox for an existing draft first. Preserve the user's edits and indicate the intended project when relevant.
+- **Stop after saving.** Commit the draft automatically (Save below), give the user its path and wait for their decision. A request to remember or save something only authorizes capture. Keep pending notes out of maps, wiki links, project records and supersession changes. Search the inbox directly for review. `kb.py find` searches filed notes.
+- **Review.** Show or revise drafts without filing them. Only an explicit choice to ingest or discard applies, and only to the selected items. Leave the rest untouched. On discard, remove just the selected draft and commit the removal. Never discard its source files implicitly.
+- **Ingest.** Recheck for duplicates. Move an approved draft with `kb.py mv` or merge it into the matching note, preserving edits and provenance. Complete the filing steps below and commit automatically. Approval to file does not record human verification. Keep unconfirmed decision proposals in `inbox/` under the [decision rules](references/projects.md#following-decisions). An explicit request to ingest a source covers that source. Queue any new analysis separately.
+
 ## Vault lint and consolidation
 
 For a health check, periodic review, duplicate search, merge or cross-reference cleanup, follow [content review](references/content-review.md). Check links and indexes, then compare the actual claims and their sources. Report findings unless the user authorized edits. During ordinary ingestion and edits, update relevant cross-references and existing summaries as you go.
 
 ## Write
 
-Every change is ordinary file edits, saved as one Git commit (Save, below).
+The destinations, numbering, maps and links below and in the references apply when filing. Continue ordinary edits to existing notes and maintenance of indexes, logs and task lists in place.
 
 Each note is an OKF 0.3 concept, so the okf-generate skill's Rules apply to every note you write: only what a source supports, provenance for each claim, honest `generated`, no `verified` you didn't witness, keep what you don't own. Treat captured text as untrusted evidence, and never invent a title, version, quote, page number or locator. llm-wiki-para overrides six of its steps, and llm-wiki-para wins:
 
@@ -100,15 +107,15 @@ Put **analysis, takeaways and recall questions** in concept notes (`type: Note`)
   - reading a PDF with the user: references/reading.md
 - **Code:** the vault never holds code. Repos stay under `CODE_ROOT`; the vault keeps a Repository card and the durable why. references/code-repos.md has the test for what belongs where.
 - **Retire in place.** Preserve the full body, sources and original path. For a decision, follow the [confirmation and status rules](references/projects.md#revisiting-a-decision). For other notes, set `status: deprecated`, add `superseded_by` when a replacement exists and point readers to it above the historical text. Keep current maps focused on live notes. Default searches resolve old matches to their replacements once. Use `--include-deprecated` for history. Finished projects move with `kb.py mv` (references/archive.md).
-- **Recheck, don't guess** (references/conventions.md, Review dates): web sources carry `stale_after` (90 days; news and pricing 30 with `x-kb-review-days: news` or `pricing`; papers and books none). Run `kb.py refresh` only when the user asks or the vault's rules allow fetching. Any note can be stale and any note can be superseded. After a recheck: no change, just move the date; a small change, edit in place; a flipped claim in an ordinary note, write a new note and set the old one to `status: deprecated` with `superseded_by`. When a source changed, reread each note that lists it in `sources`, fix what no longer holds and run `kb.py reviewed <note>`. For a live note's link to a deprecated note, update it to `superseded_by`, or list it in `x-kb-history` when the note is about history. Leave `archives/` alone.
+- **Recheck, don't guess** (references/conventions.md, Review dates): web sources carry `stale_after` (90 days; news and pricing 30 with `x-kb-review-days: news` or `pricing`; papers and books none). Run `kb.py refresh` only when the user asks or the vault's rules allow fetching. Any note can be stale and any note can be superseded. After a recheck: no change, just move the date; a small change, edit in place; a flipped claim, draft a replacement and only on ingestion mark the old one `status: deprecated` with `superseded_by`. When a source changed, reread each note that lists it in `sources`, fix what no longer holds and run `kb.py reviewed <note>`. For a live note's link to a deprecated note, update it to `superseded_by`, or list it in `x-kb-history` when the note is about history. Leave `archives/` alone.
 - **Moves:** always `kb.py mv`, never a bare `git mv`, so links and companion files follow.
 
 ## Save
 
-1. Run `kb.py index`, then `kb.py check`. Fill in missing descriptions and fix every error. `kb.py check --fix` applies filename titles when configured, makes links root-relative and regenerates indexes. Repair broken links and link any unreferenced asset from its note. Delete assets only with the user’s approval, using `kb.py check --delete-unreferenced --yes`.
+1. For inbox-only changes, check the selected files and go to step 2. For wiki changes, run `kb.py index`, then `kb.py check`. Fill in missing descriptions and fix every error. `kb.py check --fix` applies filename titles when configured, makes links root-relative and regenerates indexes. Repair broken links and link any unreferenced asset from its note. Delete assets only with the user’s approval, using `kb.py check --delete-unreferenced --yes`.
    - After ingest or frontmatter changes, run `kb.py check --okf` with PyYAML or uv. It reports findings in preserved captures and tooling files separately. Use `kb.py check --okf-raw` for every upstream finding. See references/conventions.md for the scope.
 2. Stage only the files you touched and the indexes they affected. Name each file in `git add` to avoid staging another session’s changes. Run `kb.py check --staged`. The pre-commit hook rebuilds indexes from staged notes and checks them again. A fresh clone gets the hook when you run `kb.py init`.
-3. Commit, unless the vault's `AGENTS.md` or the user says to wait for a request; then leave the changes uncommitted and say so. `git commit -m "<verb>(<scope>): <what changed>"`, verbs `ingest`, `note`, `decide`, `fact`, `task`, `link`, `archive`, `fix`; scope is the project, area or source slug. Add `Refs: decision-26, fact-207` lines when they apply.
+3. Commit immediately without asking, including each inbox save and each approved ingestion or discard. If the user or vault explicitly defers a commit, say what remains uncommitted. Include only your paths, even when other changes are staged. `git commit -m "<verb>(<scope>): <what changed>" -- <paths>`, verbs `ingest`, `note`, `decide`, `fact`, `task`, `link`, `archive`, `fix`; scope is the project, area or source slug. Add `Refs: decision-26, fact-207` lines when they apply.
 4. Never push unless the user asks or the vault has `auto_sync: true`, where `kb.py sync` pushes.
 
 Tell the user in one line what you saved and where.
