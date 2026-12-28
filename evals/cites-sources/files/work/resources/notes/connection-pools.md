@@ -4,7 +4,7 @@ title: "Sizing a connection pool"
 description: "A benchmark of three connection pool sizes on an 8-core database."
 status: stable
 resource: https://example.com/connection-pools
-x-kb-extractor: "example"
+x-wiki-extractor: "example"
 stale_after: 2099-01-01
 ---
 Original: [example.com](https://example.com/connection-pools) <!-- markdownlint-disable-file -->

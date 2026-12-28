@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Run test_kb.py in parallel processes, one per CPU core: run.py [-j N] [part of a test name]
+"""Run test_wiki.py in parallel processes, one per CPU core: run.py [-j N] [part of a test name]
 
-The tests mostly wait for git and kb.py processes, and each has its own temporary home, so they are safe side by side.
+The tests mostly wait for git and wiki.py processes, and each has its own temporary home, so they are safe side by side.
 """
 import argparse
 import concurrent.futures
@@ -22,11 +22,11 @@ def names(suite):
         if isinstance(t, unittest.TestSuite):
             yield from names(t)
         else:
-            yield t.id().replace("__main__.", "").replace("test_kb.", "", 1)
+            yield t.id().replace("__main__.", "").replace("test_wiki.", "", 1)
 
 
 def run(chunk):
-    return subprocess.run([sys.executable, str(HERE / "test_kb.py"), *chunk], input="",
+    return subprocess.run([sys.executable, str(HERE / "test_wiki.py"), *chunk], input="",
                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
 
 
@@ -36,7 +36,7 @@ def main():
     p.add_argument("match", nargs="?", default="", help="only tests whose name contains this")
     args = p.parse_args()
     sys.path.insert(0, str(HERE))
-    tests = [n for n in names(unittest.defaultTestLoader.loadTestsFromName("test_kb")) if args.match in n]
+    tests = [n for n in names(unittest.defaultTestLoader.loadTestsFromName("test_wiki")) if args.match in n]
     start, ran, failed = time.time(), 0, 0
     groups = -(-len(tests) // CHUNK)
     with concurrent.futures.ThreadPoolExecutor(args.j) as pool:

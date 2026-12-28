@@ -3,7 +3,7 @@ type: Project
 title: "Checkout"
 description: "Make the checkout reliable during deploys."
 status: stable
-x-kb-project-status: active
+x-wiki-project-status: active
 ---
 # Checkout
 

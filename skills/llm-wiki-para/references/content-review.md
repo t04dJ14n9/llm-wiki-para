@@ -6,7 +6,7 @@
 
 - Run on request or on an agreed schedule. A busy vault might benefit from a weekly pass over recent edits and a broader pass after a bulk import. The skill itself schedules nothing.
 - Use the requested scope. For a recurring pass start with changes since the last successful pass, plus their sources, neighbors and inbound links. If there is no baseline, state the window you used. For a whole vault, inventory the maps and indexes first, then read by topic and compare across topics. Report any coverage limits.
-- Record the starting revision and run `kb.py index --check` and `kb.py check` without fixes. Separate structural findings from content findings. A clean check says nothing about whether a claim is current.
+- Record the starting revision and run `wiki.py index --check` and `wiki.py check` without fixes. Separate structural findings from content findings. A clean check says nothing about whether a claim is current.
 
 ## Read for meaning
 
@@ -19,5 +19,5 @@
 
 - Follow the skill's sync and save steps. Keep one concise answer for the same audience and task. Choose the most useful existing entry point. Retain unique steps, caveats, dated corrections, source locators and human edits. Resolve conflicting claims using the evidence rules in ingest.md.
 - Link complementary pages. Preserve original captures, individual messages, distinct measurements, historical records and independent procedures. Synthesize repeated reports from mail into a topic note only within the authorized scope. Leave the mailbox untouched.
-- Use `kb.py mv` for renames. Keep the full original notes and their sources at the old paths. Add a short notice above each historical body, mark it `deprecated` and set `superseded_by`. For an immutable capture keep the notice in metadata. Update active inbound links, section anchors, source fields, summaries and maps. Collapse duplicate links. Check references in both directions and retain old targets for immutable history.
+- Use `wiki.py mv` for renames. Keep the full original notes and their sources at the old paths. Add a short notice above each historical body, mark it `deprecated` and set `superseded_by`. For an immutable capture keep the notice in metadata. Update active inbound links, section anchors, source fields, summaries and maps. Collapse duplicate links. Check references in both directions and retain old targets for immutable history.
 - Regenerate indexes and rerun checks. Inspect the diff for lost evidence, stale counts, dangling anchors and unintended changes. Report what changed and any unresolved conflicts. Use the vault's normal history for the record.

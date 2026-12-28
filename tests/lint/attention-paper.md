@@ -4,7 +4,7 @@ title: "Attention Is All You Need"
 description: "Introduces the Transformer."
 status: draft
 resource: "/assets/attention.pdf"
-x-kb-extractor: "pymupdf4llm"
+x-wiki-extractor: "pymupdf4llm"
 ---
 Original: [attention.pdf](/assets/attention.pdf) <!-- markdownlint-disable-file -->
 

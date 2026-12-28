@@ -1,4 +1,4 @@
-"""Tests for skills/llm-wiki-para-review/scripts/review.py (queue, write, lookback). Standard library only: python tests/test_kb_review.py -v
+"""Tests for skills/llm-wiki-para-review/scripts/review.py (queue, write, lookback). Standard library only: python tests/test_wiki_review.py -v
 
 Expected numbers come from kb v0.1's FSRS-6 code (personal-migration worktree) run on the same fixtures.
 """
@@ -31,11 +31,11 @@ SETTINGS = "timezone: Australia/Perth\nlanguage: en\nextensions: [daily, review]
 
 
 def make_vault(case: unittest.TestCase, files: dict[str, str]) -> Path:
-    """A temp vault in kb 0.2 layout: .wiki/kb.yaml plus the given files, relative to the root."""
+    """A temp vault in kb 0.2 layout: .wiki/config.yaml plus the given files, relative to the root."""
     tmp = tempfile.TemporaryDirectory()
     case.addCleanup(tmp.cleanup)
     root = Path(tmp.name).resolve()
-    files = {".wiki/kb.yaml": SETTINGS, **files}
+    files = {".wiki/config.yaml": SETTINGS, **files}
     for rel, text in files.items():
         path = root / rel
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -44,7 +44,7 @@ def make_vault(case: unittest.TestCase, files: dict[str, str]) -> Path:
 
 
 def snapshot(root: Path) -> dict[str, bytes]:
-    return {str(p.relative_to(root)): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()}
+    return {p.relative_to(root).as_posix(): p.read_bytes() for p in sorted(root.rglob("*")) if p.is_file()}
 
 
 def run(argv: list[str]) -> tuple[int, str, str]:
@@ -112,10 +112,10 @@ class SchedulerTests(unittest.TestCase):
 class ReplayTests(unittest.TestCase):
     def setUp(self) -> None:
         self.root = make_vault(self, {
-            "resources/notes/kv-cache.md": "---\ntype: Note\nx-kb-learned: 2026-12-01\n---\n# KV cache\n\n## Recall\n\n1. Why does it grow?\n",
-            "resources/notes/no-recall.md": "---\ntype: Note\nx-kb-learned: 2026-12-01\n---\n# No recall\n",
+            "resources/notes/kv-cache.md": "---\ntype: Note\nx-wiki-learned: 2026-12-01\n---\n# KV cache\n\n## Recall\n\n1. Why does it grow?\n",
+            "resources/notes/no-recall.md": "---\ntype: Note\nx-wiki-learned: 2026-12-01\n---\n# No recall\n",
             "resources/notes/unlearned.md": "---\ntype: Note\n---\n# Unlearned\n\n## Recall\n\n- Q?\n",
-            "assets/kv-cache-copy.md": "---\ntype: Note\nx-kb-learned: 2026-12-01\n---\n# Asset copy\n\n## Recall\n\n- Q?\n",
+            "assets/kv-cache-copy.md": "---\ntype: Note\nx-wiki-learned: 2026-12-01\n---\n# Asset copy\n\n## Recall\n\n- Q?\n",
         })
 
     def write_daily(self, day: str, body: str) -> None:
@@ -164,15 +164,15 @@ class ReplayTests(unittest.TestCase):
 
     def test_recall_heading_inside_code_is_not_an_item(self) -> None:
         other = make_vault(self, {
-            "resources/notes/code.md": "---\ntype: Note\nx-kb-learned: 2026-12-01\n---\n# Code\n\n```\n## Recall\n```\n",
+            "resources/notes/code.md": "---\ntype: Note\nx-wiki-learned: 2026-12-01\n---\n# Code\n\n```\n## Recall\n```\n",
         })
         self.assertEqual({}, review.review_items(other))
 
     def test_queue_order_and_due_dates_match_v01(self) -> None:
         root = make_vault(self, {
-            "resources/notes/Alpha.md": "---\ntype: Note\ntitle: Alpha\nx-kb-learned: 2026-11-01\n---\n## Recall\n\n- Q?\n",
-            "resources/notes/Beta.md": "---\ntype: Note\ntitle: Beta\nx-kb-learned: 2026-11-20\n---\n## Recall\n\n- Q?\n",
-            "resources/notes/Gamma.md": "---\ntype: Note\ntitle: Gamma\nx-kb-learned: 2026-10-01\n---\n## Recall\n\n- Q?\n",
+            "resources/notes/Alpha.md": "---\ntype: Note\ntitle: Alpha\nx-wiki-learned: 2026-11-01\n---\n## Recall\n\n- Q?\n",
+            "resources/notes/Beta.md": "---\ntype: Note\ntitle: Beta\nx-wiki-learned: 2026-11-20\n---\n## Recall\n\n- Q?\n",
+            "resources/notes/Gamma.md": "---\ntype: Note\ntitle: Gamma\nx-wiki-learned: 2026-10-01\n---\n## Recall\n\n- Q?\n",
             "daily/2026-11-22.md": "---\ntype: Daily\n---\n## Review\n\n### [Beta](/resources/notes/Beta.md)\n\n**Rating:** good\n",
             "daily/2026-10-05.md": "---\ntype: Daily\n---\n## Review\n\n### [Gamma](/resources/notes/Gamma.md)\n\n**Rating:** again\n",
             "daily/2026-12-01.md": "---\ntype: Daily\n---\n## Review\n\n### [Alpha](/resources/notes/Alpha.md)\n\n**Result:** pass\n",
@@ -197,8 +197,8 @@ class ReplayTests(unittest.TestCase):
 class WriteTests(unittest.TestCase):
     def setUp(self) -> None:
         self.root = make_vault(self, {
-            "resources/notes/Alpha.md": "---\ntype: Note\ntitle: Alpha\nx-kb-learned: 2026-11-01\n---\n## Recall\n\n- Q?\n",
-            "resources/notes/Beta.md": "---\ntype: Note\ntitle: Beta\nx-kb-learned: 2026-11-20\n---\n## Recall\n\n- Q?\n",
+            "resources/notes/Alpha.md": "---\ntype: Note\ntitle: Alpha\nx-wiki-learned: 2026-11-01\n---\n## Recall\n\n- Q?\n",
+            "resources/notes/Beta.md": "---\ntype: Note\ntitle: Beta\nx-wiki-learned: 2026-11-20\n---\n## Recall\n\n- Q?\n",
         })
         self.on = "2026-12-20"
 
@@ -292,7 +292,7 @@ class WriteTests(unittest.TestCase):
 
 
 NOTE_WITH_QUESTIONS = (
-    "---\ntype: Note\ntitle: Mixed prompts\nx-kb-learned: 2026-12-01\n---\n"
+    "---\ntype: Note\ntitle: Mixed prompts\nx-wiki-learned: 2026-12-01\n---\n"
     "## Recall\n\n- What does\n  `await` do?\n- Another question?\n\n"
     "1. Numbered question?\n\n>[!question] A callout?\nPrivate answer\n"
     "> [!tip]- Comment\n> - Feedback.\n\n> [!question]- 中文？\n\n"
@@ -353,11 +353,11 @@ LOOKBACK_FILES = {
     "archives/2026/Old/log.md": "## 2026-11-20\n\n- Archived the old reader.\n",
     "projects/New/decisions/004-keep-it-small.md": (
         "---\ntype: Decision\ntitle: Keep it small\ndescription: Keep the reader small.\nstatus: stable\n"
-        "x-kb-decided: \"2026-12-13\"\n---\n\nKeep it small.\n"
+        "x-wiki-decided: \"2026-12-13\"\n---\n\nKeep it small.\n"
     ),
     "projects/New/facts/002-reads-are-slow.md": (
         "---\ntype: Fact\ntitle: Reads are slow\ndescription: Reads take a second.\nstatus: stable\n"
-        "x-kb-found: \"2026-12-13\"\n---\n\nMeasured twice.\n"
+        "x-wiki-found: \"2026-12-13\"\n---\n\nMeasured twice.\n"
     ),
     "projects/Top/decisions.md": (
         "---\ntype: Decisions\ntitle: Top decisions\ncreated: 2026-11-01\n---\n\n"
@@ -497,7 +497,7 @@ class CommitLookbackTests(unittest.TestCase):
     def test_a_vault_inside_another_repository_has_no_commit_entries(self) -> None:
         nested = self.root / "nested"
         (nested / ".wiki").mkdir(parents=True)
-        (nested / ".wiki" / "kb.yaml").write_text(SETTINGS, encoding="utf-8")
+        (nested / ".wiki" / "config.yaml").write_text(SETTINGS, encoding="utf-8")
         (nested / "resources" / "notes").mkdir(parents=True)
         (nested / "resources" / "notes" / "alpha.md").write_text(
             "---\ntype: Note\ntitle: Alpha\ncreated: 2026-12-19\n---\n# Alpha\n", encoding="utf-8")
@@ -509,7 +509,7 @@ class CommitLookbackTests(unittest.TestCase):
 
 class CliTests(unittest.TestCase):
     def test_queue_is_the_default_command(self) -> None:
-        root = make_vault(self, {"resources/notes/A.md": "---\ntype: Note\nx-kb-learned: 2026-12-01\n---\n## Recall\n\n- Q?\n"})
+        root = make_vault(self, {"resources/notes/A.md": "---\ntype: Note\nx-wiki-learned: 2026-12-01\n---\n## Recall\n\n- Q?\n"})
         status, out, _ = run(["--date", "2026-12-03", "--vault", str(root)])
         self.assertEqual(0, status)
         self.assertIn("A  (resources/notes/A.md, due 2026-12-03, recall now 91%)", out)
@@ -530,7 +530,7 @@ class CliTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         status, _, err = run(["queue", "--vault", tmp.name])
         self.assertEqual(1, status)
-        self.assertIn("has no .wiki/kb.yaml", err)
+        self.assertIn("has no .wiki/config.yaml", err)
 
     def test_dry_run_applies_to_write_only(self) -> None:
         root = make_vault(self, {})

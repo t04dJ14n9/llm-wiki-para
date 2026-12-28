@@ -8,14 +8,14 @@
   lookback  what the vault recorded 1, 3, 7, 14, 30, 60 and 90 days earlier: notes created,
             project records, daily-note bullets and the vault's Git commits (read-only)
 
-An item is a note with an `x-kb-learned: YYYY-MM-DD` date and a `## Recall` section. Each
+An item is a note with an `x-wiki-learned: YYYY-MM-DD` date and a `## Recall` section. Each
 block written to `## Review` carries the note's questions (v0.1's format). Nothing
 is stored: each schedule is replayed from the ratings under `## Review` in the daily notes
 (`**Rating:** again|hard|good|easy`; the older `**Result:** pass|miss` counts as good|again).
 The learned day counts as a first `good`. The replay runs through FSRS-6 with the published
 default weights and 90% desired retention, so the same files always give the same schedule.
 
-The vault is --vault PATH, else the folder holding `.wiki/kb.yaml` at or above the working
+The vault is --vault PATH, else the folder holding `.wiki/config.yaml` at or above the working
 directory. Its `timezone`, or the computer's local time zone when it has none, sets today.
 """
 from __future__ import annotations
@@ -33,7 +33,7 @@ from typing import NamedTuple
 from urllib.parse import quote, unquote
 from zoneinfo import ZoneInfo
 
-SETTINGS = Path(".wiki") / "kb.yaml"
+SETTINGS = Path(".wiki") / "config.yaml"
 DAILY_LIMIT = 5
 OFFSETS = (1, 3, 7, 14, 30, 60, 90)
 RESERVED = ("index.md", "log.md")
@@ -230,8 +230,9 @@ class Note:
 
 
 def read_note(path: Path) -> Note:
-    text = path.read_bytes().decode("utf-8", errors="replace")
+    text = path.read_text(encoding="utf-8-sig", errors="replace")
     fm, body = split_frontmatter(text)
+    fm = re.sub(r"(?m)^x-kb-(?=[A-Za-z0-9_-]+[ \t]*:)", "x-wiki-", fm)
     return Note(path, parse_mapping(fm), body)
 
 
@@ -270,21 +271,26 @@ def clip(text: str, n: int = 200) -> str:
     return text if len(text) <= n else text[: n - 1] + "…"
 
 
+def settings_path(root: Path) -> Path:
+    config = root / SETTINGS
+    return config if config.is_file() else root / ".wiki/kb.yaml"
+
+
 def find_vault(explicit: str | None, start: Path) -> Path:
     if explicit:
         root = Path(explicit).expanduser().resolve()
-        if not (root / SETTINGS).is_file():
-            raise VaultError(f"{root} has no .wiki/kb.yaml")
+        if not settings_path(root).is_file():
+            raise VaultError(f"{root} has no .wiki/config.yaml")
         return root
     for folder in (start.resolve(), *start.resolve().parents):
-        if (folder / SETTINGS).is_file():
+        if settings_path(folder).is_file():
             return folder
-    raise VaultError("no kb vault found: pass --vault PATH, or run inside a vault with .wiki/kb.yaml")
+    raise VaultError("no wiki vault found: pass --vault PATH, or run inside a vault with .wiki/config.yaml")
 
 
 def now_in(root: Path) -> datetime:
-    """The current time in the vault's timezone (kb.yaml `timezone`), or local time if it has none or tzdata is missing."""
-    text = (root / SETTINGS).read_text(encoding="utf-8", errors="replace")
+    """The current time in the vault's timezone (config.yaml `timezone`), or local time if it has none or tzdata is missing."""
+    text = settings_path(root).read_text(encoding="utf-8", errors="replace")
     name = parse_mapping(text).get("timezone")
     if not name:
         return datetime.now().astimezone()
@@ -355,7 +361,7 @@ def review_items(root: Path) -> dict[Path, Item]:
     items: dict[Path, Item] = {}
     for path in walk_notes(root, skip_top=("assets",)):
         note = read_note(path)
-        learned = parse_date(note.meta.get("x-kb-learned"))
+        learned = parse_date(note.meta.get("x-wiki-learned"))
         if note.is_concept and learned is not None and has_heading(note, "Recall", 2):
             items[path.resolve()] = Item(path, note.title, learned)
     return items
@@ -639,11 +645,11 @@ def daily_template_lines(root: Path) -> set[str]:
 
 
 def vault_zone(root: Path) -> tzinfo | None:
-    """The vault's timezone (kb.yaml `timezone`, as for today).
+    """The vault's timezone (config.yaml `timezone`, as for today).
 
     None means the computer's local zone: the vault sets none, or tzdata is missing.
     """
-    name = parse_mapping((root / SETTINGS).read_text(encoding="utf-8", errors="replace")).get("timezone")
+    name = parse_mapping(settings_path(root).read_text(encoding="utf-8", errors="replace")).get("timezone")
     if not name:
         return None
     try:
@@ -726,7 +732,7 @@ def events_on(root: Path, notes: dict[Path, Note], day: date, template: set[str]
         events.append((Target(path), kind, clip(note.meta.get("description", ""))))
 
     for path, note in notes.items():
-        for kind, key in (("Decision", "x-kb-decided"), ("Fact", "x-kb-found")):
+        for kind, key in (("Decision", "x-wiki-decided"), ("Fact", "x-wiki-found")):
             if note.type == kind and parse_date(note.meta.get(key)) == day \
                     and path.relative_to(root).parts[0] in RECORD_FOLDERS:
                 events.append((Target(path), kind.lower(), clip(note.meta.get("description", ""))))
@@ -867,7 +873,7 @@ def main(argv: list[str] | None = None) -> int:
         "--limit", type=_limit, default=DAILY_LIMIT,
         help=f"items to list or write (default {DAILY_LIMIT}; 0 = all)",
     )
-    parser.add_argument("--vault", help="the vault root (the folder holding .wiki/kb.yaml)")
+    parser.add_argument("--vault", help="the vault root (the folder holding .wiki/config.yaml)")
     parser.add_argument("--dry-run", action="store_true", help="write: print the change and write nothing")
     args = parser.parse_args(argv)
     if args.dry_run and args.command != "write":

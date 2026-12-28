@@ -1,6 +1,6 @@
 {
   "schemaVersion": "0.1.0",
-  "name": "kb web page",
+  "name": "wiki web page",
   "behavior": "create",
   "noteNameFormat": "{{date|date:\"YYYY-MM-DD\"}} {{title|safe_name}}",
   "path": "inbox",
@@ -41,7 +41,7 @@
       "type": "date"
     },
     {
-      "name": "x-kb-clipped",
+      "name": "x-wiki-clipped",
       "value": "{{date|date:\"YYYY-MM-DD\"}}",
       "type": "date"
     }

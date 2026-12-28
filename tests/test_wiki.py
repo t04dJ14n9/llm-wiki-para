@@ -1,4 +1,4 @@
-"""Tests for skills/llm-wiki-para/scripts/kb.py. Standard library only: python tests/test_kb.py -v"""
+"""Tests for skills/llm-wiki-para/scripts/wiki.py. Standard library only: python tests/test_wiki.py -v"""
 from __future__ import annotations
 
 import atexit
@@ -44,15 +44,15 @@ def rmtree(path):
     shutil.rmtree(path, ignore_errors=True)
 
 ROOT = Path(__file__).resolve().parent.parent
-KB = ROOT / "skills" / "llm-wiki-para" / "scripts" / "kb.py"
+KB = ROOT / "skills" / "llm-wiki-para" / "scripts" / "wiki.py"
 HAS_GIT = shutil.which("git") is not None
 
 
 def load_kb():
-    """kb.py as a module, for what a separate process can't show."""
-    spec = importlib.util.spec_from_file_location("kb", KB)
+    """wiki.py as a module, for what a separate process can't show."""
+    spec = importlib.util.spec_from_file_location("wiki", KB)
     module = importlib.util.module_from_spec(spec)
-    sys.modules["kb"] = module
+    sys.modules["wiki"] = module
     spec.loader.exec_module(module)
     return module
 
@@ -76,7 +76,7 @@ class KbCase(unittest.TestCase):
             "GIT_AUTHOR_NAME": "kb test", "GIT_AUTHOR_EMAIL": "kb@example.invalid",
             "GIT_COMMITTER_NAME": "kb test", "GIT_COMMITTER_EMAIL": "kb@example.invalid",
             "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": str(self.home / ".gitconfig"),
-            "PYTHONUTF8": "1", "KB_RELEASE_URL": "",
+            "PYTHONUTF8": "1", "WIKI_RELEASE_URL": "",
         })
         for key in ("CODEX_HOME", "VAULT_ROOT", "CODE_ROOT", "XDG_STATE_HOME", "PLUGIN_ROOT"):
             self.env.pop(key, None)
@@ -89,7 +89,7 @@ class KbCase(unittest.TestCase):
         r = subprocess.run([sys.executable, str(KB), *args], cwd=str(cwd or self.tmp), env=self.env,
                            capture_output=True, text=True, encoding="utf-8", input=input)
         if ok is True and r.returncode != 0:
-            self.fail(f"kb {' '.join(args)} failed ({r.returncode}):\n{r.stdout}\n{r.stderr}")
+            self.fail(f"wiki {' '.join(args)} failed ({r.returncode}):\n{r.stdout}\n{r.stderr}")
         return r
 
     def git(self, cwd, *args, ok=True):
@@ -98,7 +98,7 @@ class KbCase(unittest.TestCase):
             self.fail(f"git {' '.join(args)} failed:\n{r.stdout}\n{r.stderr}")
         return r
 
-    prepared = {}  # vault name -> a fresh vault from kb.py init, copied for each test because init is slow
+    prepared = {}  # vault name -> a fresh vault from wiki.py init, copied for each test because init is slow
 
     def init(self, name="personal", *extra):
         v = self.vaults / name
@@ -125,8 +125,8 @@ class KbCase(unittest.TestCase):
 class TestInit(KbCase):
     def test_creates_layout(self):
         v = self.init()
-        for rel in ("index.md", "AGENTS.md", ".wiki/kb.yaml", ".gitattributes", ".gitignore",
-                    ".obsidian/app.json", ".markdownlint-cli2.jsonc", ".wiki/clipper/kb-web-page.json",
+        for rel in ("index.md", "AGENTS.md", ".wiki/config.yaml", ".gitattributes", ".gitignore",
+                    ".obsidian/app.json", ".markdownlint-cli2.jsonc", ".wiki/clipper/wiki-web-page.json",
                     "resources/moc.md", "resources/index.md"):
             self.assertTrue((v / rel).exists(), rel)
         self.assertTrue((v / "assets").is_dir())
@@ -173,8 +173,8 @@ class TestInit(KbCase):
         self.assertIn("assets/** filter=lfs", attrs)
         self.assertNotIn("assets/**/*.md", attrs)
         self.assertIn(".wiki/cache/", (v / ".gitignore").read_text(encoding="utf-8"))
-        clip = json.loads((v / ".wiki/clipper/kb-web-page.json").read_text(encoding="utf-8"))
-        self.assertEqual(clip["name"], "kb web page (personal)")
+        clip = json.loads((v / ".wiki/clipper/wiki-web-page.json").read_text(encoding="utf-8"))
+        self.assertEqual(clip["name"], "wiki web page (personal)")
         self.assertEqual(clip["path"], "inbox")
         self.assertEqual(self.kb("check", "--vault", "personal").returncode, 0)
 
@@ -198,7 +198,7 @@ class TestInit(KbCase):
         self.write(v, "projects/x/overview.md", note("Project", "X", "An old project."))
         self.write(v, ".obsidian/app.json", '{"theme": "moonstone"}')
         self.kb("init", "old", "--lang", "zh-CN")
-        self.assertIn("language: zh-CN", (v / ".wiki/kb.yaml").read_text(encoding="utf-8"))
+        self.assertIn("language: zh-CN", (v / ".wiki/config.yaml").read_text(encoding="utf-8"))
         self.assertIn("Simplified Chinese", (v / "AGENTS.md").read_text(encoding="utf-8"))
         app = json.loads((v / ".obsidian/app.json").read_text(encoding="utf-8"))
         self.assertEqual(app["theme"], "moonstone")
@@ -276,10 +276,10 @@ class TestInit(KbCase):
     def test_git_commit_and_hook(self):
         v = self.init()
         log = self.git(v, "log", "--format=%s").stdout.strip().splitlines()
-        self.assertEqual(log, ["chore(vault): set up kb"])
+        self.assertEqual(log, ["chore(vault): set up llm-wiki-para"])
         self.assertEqual(self.git(v, "status", "--porcelain").stdout.strip(), "")
         hook = v / ".git/hooks/pre-commit"
-        self.assertIn("kb pre-commit hook", hook.read_text(encoding="utf-8"))
+        self.assertIn("wiki pre-commit hook", hook.read_text(encoding="utf-8"))
         # The hook regenerates the index and blocks a broken link.
         self.write(v, "resources/notes/a.md", note("Note", "A", "Note A.", "[b](/resources/notes/b.md)"))
         self.git(v, "add", "resources/notes/a.md")
@@ -296,7 +296,7 @@ class TestInit(KbCase):
 class TestFilenameTitles(KbCase):
     def configured(self):
         v = self.init()
-        with (v / ".wiki/kb.yaml").open("a", encoding="utf-8") as f:
+        with (v / ".wiki/config.yaml").open("a", encoding="utf-8") as f:
             f.write("filenames: unicode\ntitles: filename\n")
         return v
 
@@ -305,7 +305,7 @@ class TestFilenameTitles(KbCase):
         self.write(v, "areas/alpha.md", note("Area", "Alpha", "A."))
         self.kb("index", "--vault", "personal")
         self.kb("check", "--vault", "personal")
-        self.write(v, ".wiki/kb.yaml", "titles: filename\n")
+        self.write(v, ".wiki/config.yaml", "titles: filename\n")
         self.assertIn("title must match", self.kb("check", "--vault", "personal", ok=False).stdout)
 
     def test_fix_preserves_body_and_ignores_inbox_and_tooling(self):
@@ -313,7 +313,7 @@ class TestFilenameTitles(KbCase):
         p = self.write(v, "resources/notes/中文 资料.v2.md", "")
         raw = b"Original: sample\r\n\r\ntitle: untouched\r\n---\r\n"
         p.write_bytes(b"---\r\ntype: Article\r\ntitle: Old\r\ndescription: A.\r\n"
-                      b"status: draft\r\nx-kb-extractor: clip\r\n---\r\n" + raw)
+                      b"status: draft\r\nx-wiki-extractor: clip\r\n---\r\n" + raw)
         drops = [self.write(v, rel, note("Note", "Original", "Skip.")) for rel in
                  ("inbox/drop.md", "README.md", "assets/clip.md")]
         root = (v / "index.md").read_text(encoding="utf-8").split("---")[1]
@@ -329,10 +329,10 @@ class TestFilenameTitles(KbCase):
         v = self.configured()
         self.write(v, "areas/主题.md", note("Area", "Old", "A."))
         p = self.write(v, "projects/示例/overview.md",
-                       note("Project", "Example", "P.", x_kb_area="Old").replace("title: Example\n", ""))
+                       note("Project", "Example", "P.", x_wiki_area="Old").replace("title: Example\n", ""))
         self.kb("check", "--fix", "--vault", "personal")
         self.assertIn('title: "overview"', p.read_text(encoding="utf-8"))
-        self.assertIn('x-kb-area: "主题"', p.read_text(encoding="utf-8"))
+        self.assertIn('x-wiki-area: "主题"', p.read_text(encoding="utf-8"))
         self.assertIn("[overview]", (p.parent / "index.md").read_text(encoding="utf-8"))
         self.kb("check", "--vault", "personal")
 
@@ -345,10 +345,10 @@ class TestFilenameTitles(KbCase):
         result = self.kb("check", "--staged", "--vault", "personal", ok=False)
         self.assertIn("title must match", result.stdout)
         self.git(v, "add", "--", "areas/主题.md")
-        project = self.write(v, "projects/a/todo.md", note("Todo", "todo", "T.", x_kb_area="主题"))
+        project = self.write(v, "projects/a/todo.md", note("Todo", "todo", "T.", x_wiki_area="主题"))
         self.kb("mv", "areas/主题.md", "areas/新主题.md", "--vault", "personal")
         self.assertIn('title: "新主题"', (v / "areas/新主题.md").read_text(encoding="utf-8"))
-        self.assertIn('x-kb-area: "新主题"', project.read_text(encoding="utf-8"))
+        self.assertIn('x-wiki-area: "新主题"', project.read_text(encoding="utf-8"))
         self.kb("check", "--vault", "personal")
 
     def test_extract_uses_destination_stem(self):
@@ -406,12 +406,12 @@ class TestProjectLogOrder(KbCase):
 
 def decision(title, description, status="stable", **extra):
     text = note("Decision", title, description, "What was decided and why.",
-                x_kb_decided='"2026-12-21"', x_kb_decided_by='"me"', **extra)
+                x_wiki_decided='"2026-12-21"', x_wiki_decided_by='"me"', **extra)
     return text.replace("status: draft\n", f"status: {status}\n", 1)
 
 
 class TestReviewDates(KbCase):
-    """stale_after, kb.py refresh, needs-review warnings and deprecated citations (issue #12)."""
+    """stale_after, wiki.py refresh, needs-review warnings and deprecated citations (issue #12)."""
 
     def setUp(self):
         super().setUp()
@@ -477,7 +477,7 @@ class TestReviewDates(KbCase):
         self.assertIn("resources/notes/page.md: first check, text recorded, next check " + self.day(90), r.stdout)
         text = page.read_text(encoding="utf-8")
         self.assertIn(f'stale_after: "{self.day(90)}"', text)
-        self.assertIn("x-kb-text-sha256: ", text)
+        self.assertIn("x-wiki-text-sha256: ", text)
         self.assertEqual(self.kb("refresh", "--vault", "personal").stdout.strip(), "nothing is due")
         # Markup and whitespace changes are not changes.
         self.pages["/page"] = ("text/html", "<html><body><div><b>Hello</b> world.</div></body></html>")
@@ -488,21 +488,21 @@ class TestReviewDates(KbCase):
         r = self.kb("refresh", "resources/notes/page.md", "--vault", "personal")
         self.assertIn("page.md: changed", r.stdout)
         self.assertIn("needs review: resources/notes/idea.md", r.stdout)
-        self.assertIn(f'x-kb-changed: "{self.today}T', page.read_text(encoding="utf-8"))
+        self.assertIn(f'x-wiki-changed: "{self.today}T', page.read_text(encoding="utf-8"))
         self.assertIn("Hello world.", page.read_text(encoding="utf-8"))  # captured text is not rewritten
         check = self.kb("check", "--vault", "personal", ok=None).stdout
         self.assertIn(f"resources/notes/idea.md: needs review: source resources/notes/page.md changed on {self.today}", check)
-        self.assertIn("kb.py reviewed resources/notes/idea.md", check)
+        self.assertIn("wiki.py reviewed resources/notes/idea.md", check)
         self.kb("reviewed", "resources/notes/idea.md", "--vault", "personal")
-        self.assertIn(f'x-kb-reviewed: "{self.today}T', (v / "resources/notes/idea.md").read_text(encoding="utf-8"))
+        self.assertIn(f'x-wiki-reviewed: "{self.today}T', (v / "resources/notes/idea.md").read_text(encoding="utf-8"))
         self.assertNotIn("needs review", self.kb("check", "--vault", "personal", ok=None).stdout)
 
     def test_stale_sources_are_due_and_reported_but_dependents_wait_for_a_change(self):
         v = self.init()
-        self.article(v, self.base + "/page", stale_after=f'"{self.day(0)}"', x_kb_text_sha256="0" * 64)
+        self.article(v, self.base + "/page", stale_after=f'"{self.day(0)}"', x_wiki_text_sha256="0" * 64)
         self.derived(v)
         check = self.kb("check", "--vault", "personal", ok=None).stdout
-        self.assertIn(f"resources/notes/page.md: stale since {self.today}: kb.py refresh resources/notes/page.md", check)
+        self.assertIn(f"resources/notes/page.md: stale since {self.today}: wiki.py refresh resources/notes/page.md", check)
         self.assertNotIn("needs review", check)
         r = self.kb("refresh", "--dry-run", "--vault", "personal")
         self.assertIn("page.md: changed", r.stdout)
@@ -510,23 +510,23 @@ class TestReviewDates(KbCase):
 
     def test_review_days_override_never_and_papers(self):
         v = self.init()
-        with (v / ".wiki/kb.yaml").open("a", encoding="utf-8") as f:
+        with (v / ".wiki/config.yaml").open("a", encoding="utf-8") as f:
             f.write("review_days: 30\n")
-        self.write(v, ".wiki/kb.yaml", (v / ".wiki/kb.yaml").read_text(encoding="utf-8").replace("review_days: 90\n", ""))
+        self.write(v, ".wiki/config.yaml", (v / ".wiki/config.yaml").read_text(encoding="utf-8").replace("review_days: 90\n", ""))
         page = self.article(v, self.base + "/page")
         self.kb("refresh", "resources/notes/page.md", "--vault", "personal")
         self.assertIn(f'stale_after: "{self.day(30)}"', page.read_text(encoding="utf-8"))
-        page.write_text(page.read_text(encoding="utf-8").replace("status: draft", "status: draft\nx-kb-review-days: 7"), encoding="utf-8")
+        page.write_text(page.read_text(encoding="utf-8").replace("status: draft", "status: draft\nx-wiki-review-days: 7"), encoding="utf-8")
         self.kb("refresh", "resources/notes/page.md", "--vault", "personal")
         self.assertIn(f'stale_after: "{self.day(7)}"', page.read_text(encoding="utf-8"))
-        page.write_text(page.read_text(encoding="utf-8").replace("x-kb-review-days: 7", "x-kb-review-days: never"), encoding="utf-8")
+        page.write_text(page.read_text(encoding="utf-8").replace("x-wiki-review-days: 7", "x-wiki-review-days: never"), encoding="utf-8")
         r = self.kb("refresh", "resources/notes/page.md", "--vault", "personal")
         self.assertIn("no next check", r.stdout)
         self.assertNotIn("stale_after", page.read_text(encoding="utf-8"))
         self.write(v, "resources/notes/paper.md", note("Paper", "Paper", "A paper.", "Text.\n", resource="https://arxiv.org/abs/0000.00000"))
         self.assertEqual(self.kb("refresh", "--vault", "personal").stdout.strip(), "nothing is due")
-        page.write_text(page.read_text(encoding="utf-8").replace("x-kb-review-days: never", "x-kb-review-days: soon"), encoding="utf-8")
-        self.assertIn("x-kb-review-days must be", self.kb("check", "--vault", "personal", ok=False).stdout)
+        page.write_text(page.read_text(encoding="utf-8").replace("x-wiki-review-days: never", "x-wiki-review-days: soon"), encoding="utf-8")
+        self.assertIn("x-wiki-review-days must be", self.kb("check", "--vault", "personal", ok=False).stdout)
 
     def test_fetch_failure_writes_nothing(self):
         v = self.init()
@@ -552,7 +552,7 @@ class TestReviewDates(KbCase):
         user = self.write(v, "resources/notes/user.md", note("Note", "User", "Uses it.", "Body.\n", sources="[{resource: /resources/notes/old.md}]"))
         check = self.kb("check", "--vault", "personal", ok=None).stdout
         self.assertIn("resources/notes/user.md: cites deprecated resources/notes/old.md (superseded by /resources/notes/new.md)", check)
-        user.write_text(user.read_text(encoding="utf-8").replace("status: draft", "status: draft\nx-kb-history: [/resources/notes/old.md]"), encoding="utf-8")
+        user.write_text(user.read_text(encoding="utf-8").replace("status: draft", "status: draft\nx-wiki-history: [/resources/notes/old.md]"), encoding="utf-8")
         self.assertNotIn("user.md: cites deprecated", self.kb("check", "--vault", "personal", ok=None).stdout)
         # Any type that links a deprecated note is warned, decisions and facts included.
         self.write(v, "projects/p/facts.md", note("Facts", "P · Facts", "Facts.", "## Entries\n\n### 1 Old\n\n[old](/resources/notes/old.md)\n"))
@@ -578,7 +578,7 @@ class TestReviewDates(KbCase):
         time.sleep(1.1)
         self.kb("refresh", "resources/notes/concept.md", "--changed", "--vault", "personal")
         self.assertIn("idea.md: needs review", self.kb("check", "--vault", "personal", ok=None).stdout)
-        self.assertIn("x-kb-reviewed:", derived.read_text(encoding="utf-8"))
+        self.assertIn("x-wiki-reviewed:", derived.read_text(encoding="utf-8"))
 
     @unittest.skipUnless(shutil.which("curl"), "curl not installed")
     def test_curl_reads_pages_as_urllib_does(self):
@@ -608,7 +608,7 @@ class TestReviewDates(KbCase):
 
     def test_quoted_source_paths_with_spaces(self):
         v = self.init()
-        self.write(v, ".wiki/kb.yaml", (v / ".wiki/kb.yaml").read_text(encoding="utf-8") + "filenames: unicode\n")
+        self.write(v, ".wiki/config.yaml", (v / ".wiki/config.yaml").read_text(encoding="utf-8") + "filenames: unicode\n")
         self.write(v, "resources/notes/Old page.md", note("Note", "Old", "Old.", "Old.\n", superseded_by='"/resources/notes/New page.md"').replace("status: draft", "status: deprecated"))
         self.write(v, "resources/notes/New page.md", note("Note", "New", "New.", "New.\n"))
         self.write(v, "resources/notes/user.md", note("Note", "User", "User.", "Body.\n", sources='[{resource: "/resources/notes/Old page.md"}]'))
@@ -665,7 +665,7 @@ class TestReviewDates(KbCase):
         self.write(v, "projects/p/decisions/001-a.md", note("Decision", "A", "A.", "Because of the concept.\n",
                    sources="[{resource: /resources/notes/concept.md}]", generated=f'{{by: test, at: "{self.day(-10)}"}}'))
         check = self.kb("check", "--vault", "personal", ok=None).stdout
-        self.assertIn(f"resources/notes/concept.md: stale since {self.today}: check it by hand, then run kb.py refresh resources/notes/concept.md --changed or --unchanged", check)
+        self.assertIn(f"resources/notes/concept.md: stale since {self.today}: check it by hand, then run wiki.py refresh resources/notes/concept.md --changed or --unchanged", check)
         self.assertNotIn("needs review", check)
         r = self.kb("refresh", "resources/notes/concept.md", "--unchanged", "--vault", "personal")
         self.assertIn("concept.md: unchanged, no next check", r.stdout)
@@ -699,22 +699,22 @@ class TestReviewDates(KbCase):
         self.assertIn("1 due for a recheck", check)
         self.assertNotIn("archives/q", self.kb("refresh", "--dry-run", "--vault", "personal", ok=None).stdout)
         ov = v / "projects/p/overview.md"
-        ov.write_text(ov.read_text(encoding="utf-8").replace("status: draft", "status: draft\nx-kb-history: [/projects/p/decisions/001-old.md]"),
+        ov.write_text(ov.read_text(encoding="utf-8").replace("status: draft", "status: draft\nx-wiki-history: [/projects/p/decisions/001-old.md]"),
                       encoding="utf-8")
         self.assertNotIn("cites deprecated", self.kb("check", "--vault", "personal", ok=None).stdout)
 
     def test_news_and_pricing_pages_get_the_short_interval(self):
         v = self.init()
-        page = self.article(v, self.base + "/page", x_kb_review_days="pricing")
+        page = self.article(v, self.base + "/page", x_wiki_review_days="pricing")
         self.kb("refresh", "resources/notes/page.md", "--vault", "personal")
         self.assertIn(f'stale_after: "{self.day(30)}"', page.read_text(encoding="utf-8"))
-        with open(v / ".wiki/kb.yaml", "a", encoding="utf-8") as f:
+        with open(v / ".wiki/config.yaml", "a", encoding="utf-8") as f:
             f.write("review_days_short: 14\n")
-        self.write(v, ".wiki/kb.yaml", (v / ".wiki/kb.yaml").read_text(encoding="utf-8").replace("review_days_short: 30\n", ""))
-        page.write_text(page.read_text(encoding="utf-8").replace("x-kb-review-days: pricing", "x-kb-review-days: news"), encoding="utf-8")
+        self.write(v, ".wiki/config.yaml", (v / ".wiki/config.yaml").read_text(encoding="utf-8").replace("review_days_short: 30\n", ""))
+        page.write_text(page.read_text(encoding="utf-8").replace("x-wiki-review-days: pricing", "x-wiki-review-days: news"), encoding="utf-8")
         self.kb("refresh", "resources/notes/page.md", "--vault", "personal")
         self.assertIn(f'stale_after: "{self.day(14)}"', page.read_text(encoding="utf-8"))
-        self.write(v, ".wiki/kb.yaml", (v / ".wiki/kb.yaml").read_text(encoding="utf-8").replace("review_days_short: 14", "review_days_short: soon"))
+        self.write(v, ".wiki/config.yaml", (v / ".wiki/config.yaml").read_text(encoding="utf-8").replace("review_days_short: 14", "review_days_short: soon"))
         self.assertIn("review_days_short must be", self.kb("check", "--vault", "personal", ok=False).stdout)
 
 
@@ -843,14 +843,14 @@ class TestProjectArea(KbCase):
         self.write(v, "projects/p/overview.md", note("Project", "P", "P."))
         self.write(v, "archives/q/overview.md", note("Project", "Q", "Q."))
         self.kb("index", "--vault", "personal")
-        self.assertNotIn("missing x-kb-area", self.kb("check", "--vault", "personal").stdout)
+        self.assertNotIn("missing x-wiki-area", self.kb("check", "--vault", "personal").stdout)
         self.write(v, "areas/a.md", note("Area", "A", "A."))
         self.kb("index", "--vault", "personal")
         out = self.kb("check", "--vault", "personal").stdout
-        self.assertIn("projects/p/overview.md: missing x-kb-area", out)
-        self.assertNotIn("archives/q/overview.md: missing x-kb-area", out)
-        self.write(v, "projects/p/overview.md", note("Project", "P", "P.", x_kb_area="A"))
-        self.assertNotIn("missing x-kb-area", self.kb("check", "--vault", "personal").stdout)
+        self.assertIn("projects/p/overview.md: missing x-wiki-area", out)
+        self.assertNotIn("archives/q/overview.md: missing x-wiki-area", out)
+        self.write(v, "projects/p/overview.md", note("Project", "P", "P.", x_wiki_area="A"))
+        self.assertNotIn("missing x-wiki-area", self.kb("check", "--vault", "personal").stdout)
 
 
 class TestProjectLayout(KbCase):
@@ -873,7 +873,7 @@ class TestProjectLayout(KbCase):
             - [Log](/{base}/log.md)
             - [Decisions](/{base}/decisions/index.md)
             - [Facts](/{base}/facts.md)
-            """), x_kb_project_status="active"))
+            """), x_wiki_project_status="active"))
         self.write(v, f"{base}/moc.md", note("MOC", "P map", "Project map.", f"## Plan\n\n- [overview](/{base}/overview.md) - Project P.\n"))
         self.write(v, f"{base}/todo.md", note("Todo", "P · Todo", "Open work.", textwrap.dedent("""\
             - [ ] Ship the parser
@@ -946,7 +946,7 @@ class TestProjectLayout(KbCase):
         (v / "projects/p/tasks.md").unlink()
         (v / "projects/p/decisions.md").unlink()
         self.write(v, "projects/p/log.md", "## 2026-12-20\n\n- Task (task-1): Done.\n")
-        self.write(v, "projects/p/decisions/001-a.md", note("Decision", "A", "A.", "Decided A.\n", x_kb_decided='"2026-12-20"'))
+        self.write(v, "projects/p/decisions/001-a.md", note("Decision", "A", "A.", "Decided A.\n", x_wiki_decided='"2026-12-20"'))
         text = facts.read_text(encoding="utf-8")
         migrated = text.replace("/projects/p/tasks.md#1-task", "/projects/p/log.md#2026-12-20").replace(
             "/projects/p/decisions.md#1-a", "/projects/p/decisions/001-a.md")
@@ -1049,7 +1049,7 @@ class TestProjectLayout(KbCase):
             (v / rel).write_text(text, encoding="utf-8")
         one = self.write(v, f"{base}/decisions/001-use-a.md", note("Decision", "Use A", "A.", "A is simple.[^s]\n\n[^s]: A source."))
         self.write(v, f"{base}/decisions/002-use-b.md", note("Decision", "Use B", "B.", f"2026-12-21 · active · me\n\nReplaces [decision-1](/{base}/decisions/001-use-a.md)."))
-        fact = self.write(v, f"{base}/facts/001-a-is-slow.md", note("Fact", "A is slow", "Slow.", "2026-12-20 Measured.", x_kb_found='"2026-12-20"'))
+        fact = self.write(v, f"{base}/facts/001-a-is-slow.md", note("Fact", "A is slow", "Slow.", "2026-12-20 Measured.", x_wiki_found='"2026-12-20"'))
         self.kb("index", "--vault", "personal")
         self.assertIn("0 error(s)", self.kb("check", "--vault", "personal").stdout)
         self.assertEqual((v / base / "decisions/index.md").read_text(encoding="utf-8").splitlines(), [
@@ -1101,7 +1101,7 @@ class TestProjectLayout(KbCase):
         one = (v / base / "decisions/001-Use A.md").read_text(encoding="utf-8")
         two = f"/{base}/decisions/002-Use%20B／C？.md"
         self.assertIn(f"2026-12-20 · superseded → [decision-2]({two}) · me\n\nA is simple enough.[^s]\n\n[^s]: A source.\n", one)
-        for line in ("status: deprecated", 'description: "A is simple enough"', 'x-kb-decided: "2026-12-20"', f'superseded_by: "/{base}/decisions/002-Use B／C？.md"'):
+        for line in ("status: deprecated", 'description: "A is simple enough"', 'x-wiki-decided: "2026-12-20"', f'superseded_by: "/{base}/decisions/002-Use B／C？.md"'):
             self.assertIn(line, one)
         text = (v / base / "decisions/002-Use B／C？.md").read_text(encoding="utf-8")
         self.assertIn(f"Replaces [decision-1](/{base}/decisions/001-Use%20A.md). It is faster.", text)
@@ -1109,7 +1109,7 @@ class TestProjectLayout(KbCase):
         self.assertNotIn("sources:", text)
         self.assertIn(f'sources:\n  - {{"id": "s", "resource": "/{base}/facts/001-A%20is%20slow.md"}}\n---\n', one)
         self.assertIn("cites the source unused", out)
-        self.assertIn('x-kb-found: "2026-12-20"', (v / base / "facts/001-A is slow.md").read_text(encoding="utf-8"))
+        self.assertIn('x-wiki-found: "2026-12-20"', (v / base / "facts/001-A is slow.md").read_text(encoding="utf-8"))
         text = cites.read_text(encoding="utf-8")
         self.assertIn(f"[decision-1](/{base}/decisions/001-Use%20A.md)", text)
         self.assertIn(f"/{base}/facts/001-A", text)
@@ -1173,7 +1173,7 @@ class TestProjectLayout(KbCase):
         (base / "decisions/003-使用 YAML.md").write_text(decision("使用 YAML", "Y."), encoding="utf-8")
         self.kb("index", "--vault", "personal")
         self.assertNotIn("name a decision", self.check_errors(v))
-        with (v / ".wiki/kb.yaml").open("a", encoding="utf-8") as f:
+        with (v / ".wiki/config.yaml").open("a", encoding="utf-8") as f:
             f.write("filenames: ascii\n")
         self.assertIn("lowercase ASCII slug", self.check_errors(v))
 
@@ -1241,7 +1241,7 @@ class TestCheck(KbCase):
                    "[入门](/resources/notes/Python%20入门.md)"))
         self.kb("index", "--vault", "personal")
         self.assertIn("0 error(s), 0 warning(s)", self.kb("check", "--vault", "personal").stdout)
-        with (v / ".wiki/kb.yaml").open("a", encoding="utf-8") as f:
+        with (v / ".wiki/config.yaml").open("a", encoding="utf-8") as f:
             f.write("filenames: ascii\n")
         self.assertIn("not a lowercase ASCII slug", self.kb("check", "--vault", "personal").stdout)
         self.assertIn("/resources/notes/Python%20入门.md", (v / "resources/notes/index.md").read_text(encoding="utf-8"))
@@ -1257,14 +1257,14 @@ class TestCheck(KbCase):
 
     def test_invalid_filename_setting(self):
         v = self.init()
-        self.write(v, ".wiki/kb.yaml", "filenames: typo\n")
+        self.write(v, ".wiki/config.yaml", "filenames: typo\n")
         self.assertIn("filenames must be", self.kb("check", "--vault", "personal", ok=False).stdout)
 
     def test_decomposed_name_matches_composed_link(self):
         # macOS can keep "café" decomposed (e + U+0301); a link typed elsewhere is composed.
         import unicodedata
         v = self.init()
-        with (v / ".wiki/kb.yaml").open("a", encoding="utf-8") as f:
+        with (v / ".wiki/config.yaml").open("a", encoding="utf-8") as f:
             f.write("filenames: unicode\n")
         self.write(v, "resources/notes/" + unicodedata.normalize("NFD", "café.md"), note("Note", "Café", "C."))
         self.write(v, "resources/notes/ref.md", note("Note", "Ref", "R.",
@@ -1278,7 +1278,7 @@ class TestCheck(KbCase):
 
     def test_full_width_space_in_link(self):
         v = self.init()
-        with (v / ".wiki/kb.yaml").open("a", encoding="utf-8") as f:
+        with (v / ".wiki/config.yaml").open("a", encoding="utf-8") as f:
             f.write("filenames: unicode\n")
         self.write(v, "resources/notes/全角\u3000空格.md", note("Note", "全角", "示例。"))
         self.write(v, "resources/notes/ref.md", note("Note", "Ref", "R.",
@@ -1307,7 +1307,7 @@ class TestCheck(KbCase):
     @unittest.skipUnless(HAS_GIT, "needs git")
     def test_unicode_move_preserves_links_and_sources(self):
         v = self.init()
-        with (v / ".wiki/kb.yaml").open("a", encoding="utf-8") as f:
+        with (v / ".wiki/config.yaml").open("a", encoding="utf-8") as f:
             f.write("filenames: unicode\n")
         self.write(v, "resources/notes/指南 (旧).md", note("Note", "指南", "示例。"))
         target = "/resources/notes/指南%20%28旧%29.md"
@@ -1349,10 +1349,10 @@ class TestCheck(KbCase):
     @unittest.skipUnless(HAS_GIT, "git not installed")
     def test_archive_candidates(self):
         v = self.init()
-        self.write(v, "projects/done-one/overview.md", note("Project", "Done", "Finished.", x_kb_project_status="done"))
-        self.write(v, "projects/live/overview.md", note("Project", "Live", "Going.", x_kb_project_status="active"))
+        self.write(v, "projects/done-one/overview.md", note("Project", "Done", "Finished.", x_wiki_project_status="done"))
+        self.write(v, "projects/live/overview.md", note("Project", "Live", "Going.", x_wiki_project_status="active"))
         r = self.kb("check", "--vault", "personal", "--archive")
-        self.assertIn("projects/done-one: x-kb-project-status is done", r.stdout)
+        self.assertIn("projects/done-one: x-wiki-project-status is done", r.stdout)
         self.assertNotIn("projects/live", r.stdout)
 
 
@@ -1697,7 +1697,7 @@ class TestIndex(KbCase):
 
     def test_one_index_per_concept_subtree_lists_direct_children_only(self):
         v = self.init()
-        self.write(v, ".wiki/kb.yaml", "filenames: unicode\nextensions: [daily]\n")
+        self.write(v, ".wiki/config.yaml", "filenames: unicode\nextensions: [daily]\n")
         for rel, kind in [
             ("intro.md", "Guide"),
             ("archives/old/notes/history.md", "Report"),
@@ -1793,7 +1793,7 @@ class TestIndex(KbCase):
         import unicodedata
         from urllib.parse import quote
         v = self.init()
-        self.write(v, ".wiki/kb.yaml", "filenames: unicode\n")
+        self.write(v, ".wiki/config.yaml", "filenames: unicode\n")
         name = "Café #1 [试验]"
         self.write(v, "projects/" + name + "/overview.md", note("Project", "Sample", "An overview."))
         self.kb("index", cwd=v)
@@ -1813,7 +1813,7 @@ class TestIndex(KbCase):
         import unicodedata
         from urllib.parse import quote
         v = self.init()
-        self.write(v, ".wiki/kb.yaml", "filenames: unicode\n")
+        self.write(v, ".wiki/config.yaml", "filenames: unicode\n")
         name = "Café 100% [试验]"
         self.write(v, f"projects/{name}/overview.md", note("Project", "Study", "An overview."))
         self.kb("index", cwd=v)
@@ -1961,7 +1961,7 @@ class TestIndex(KbCase):
         self.assertEqual(r.returncode, 0)
         self.assertIn("warning", r.stdout)
         self.assertIn("Control plane' has 21 entries", r.stdout + r.stderr)
-        settings = v / ".wiki/kb.yaml"
+        settings = v / ".wiki/config.yaml"
         settings.write_text("moc_group_limit: 30\n", encoding="utf-8")
         self.assertNotIn("sub-maps", self.kb("check", "--vault", "personal").stdout)
         make("## Note\n" + entry)
@@ -1977,17 +1977,17 @@ class TestIndex(KbCase):
         v = self.init()
         self.write(v, "resources/notes/a.md", note("Note", "A", "Intro."))
         self.write(v, "resources/moc.md", note("MOC", "M", "Summary.", "## RPC\n" + "- [A](/resources/notes/a.md)\n" * 2))
-        self.write(v, ".wiki/kb.yaml", "moc_group_limit: 1\n")
+        self.write(v, ".wiki/config.yaml", "moc_group_limit: 1\n")
         self.kb("index", "--vault", "personal")
         subprocess.run(["git", "add", "."], cwd=v, env=self.env, check=True)
-        self.write(v, ".wiki/kb.yaml", "moc_group_limit: 20\n")
+        self.write(v, ".wiki/config.yaml", "moc_group_limit: 20\n")
         r = self.kb("check", "--vault", "personal", "--staged", ok=False)
         self.assertIn("RPC' has 2 entries", r.stdout + r.stderr)
         self.kb("check", "--vault", "personal")
 
     def test_common_map_layout_in_active_and_archived_projects(self):
         v = self.init()
-        self.write(v, ".wiki/kb.yaml", "moc_group_limit: 2\n")
+        self.write(v, ".wiki/config.yaml", "moc_group_limit: 2\n")
         for base in ("projects/one", "archives/one"):
             self.write(v, f"{base}/notes/plan.md", note("Report", "Plan", "Test."))
             link = f"- [Plan](/{base}/notes/plan.md)\n"
@@ -2292,7 +2292,7 @@ class TestIndex(KbCase):
         import unicodedata
         v = self.init()
         base = "projects/" + unicodedata.normalize("NFD", "Café")
-        self.write(v, ".wiki/kb.yaml", "filenames: unicode\n")
+        self.write(v, ".wiki/config.yaml", "filenames: unicode\n")
         self.write(v, base + "/notes/a.md", note("Report", "A", "A."))
         self.write(v, base + "/notes/b.md", note("Report", "B", "B."))
         self.write(v, base + "/notes/" + unicodedata.normalize("NFD", "éclair.md"), note("Article", "First", "E."))
@@ -2523,7 +2523,7 @@ class TestFind(KbCase):
     def test_search_and_keys(self):
         v = self.init()
         self.write(v, "resources/notes/fa3.md", note("Paper", "FlashAttention-3", "Fast attention on Hopper.",
-                   resource="https://arxiv.org/abs/2407.08608", x_kb_sha256="deadbeef"))
+                   resource="https://arxiv.org/abs/2407.08608", x_wiki_sha256="deadbeef"))
         self.write(v, "resources/notes/kv.md", note("Note", "KV cache", "Why decoding is memory bound.", "paged attention"))
         self.assertIn("/resources/notes/fa3.md", self.kb("find", "hopper").stdout)
         self.assertNotIn("kv.md", self.kb("find", "hopper").stdout)
@@ -2561,7 +2561,7 @@ class TestFind(KbCase):
         pdf = self.write(v, "inbox/x.pdf", "same bytes")
         import hashlib
         h = hashlib.sha256(b"same bytes").hexdigest()
-        self.write(v, "resources/notes/x.md", note("Paper", "X", "X.", x_kb_sha256=h))
+        self.write(v, "resources/notes/x.md", note("Paper", "X", "X.", x_wiki_sha256=h))
         self.assertIn("resources/notes/x.md", self.kb("find", "--file", str(pdf)).stdout)
 
     def test_vaults_and_multi_vault_search(self):
@@ -2586,7 +2586,55 @@ class TestFind(KbCase):
         self.assertIn("repo-home-lab.md", self.kb("find", "--repo", "--vault", "personal", cwd=repo).stdout)
 
 
+class TestMigration(KbCase):
+    def test_preview_apply_and_repeat(self):
+        v = self.init()
+        (v / ".wiki/config.yaml").rename(v / ".wiki/kb.yaml")
+        clip = v / ".wiki/clipper/wiki-web-page.json"
+        old = clip.with_name("kb-web-page.json")
+        old.write_bytes(clip.read_bytes().replace(b"wiki web page", b"kb web page")
+                        .replace(b"x-wiki-clipped", b"x-kb-clipped"))
+        clip.unlink()
+        note = v / "inbox/old.md"
+        raw = (b"\xef\xbb\xbf---\r\ntype: Note\r\nx-kb-area: Team\r\nx-kb-custom: abc\r\n"
+               b"other: x-kb-area\r\n---\r\nx-kb-area: in body")
+        note.write_bytes(raw)
+        self.assertIn("3 file(s)", self.kb("migrate", cwd=v).stdout)
+        self.assertEqual(raw, note.read_bytes())
+        self.assertIn("3 file(s)", self.kb("migrate", "--apply", cwd=v).stdout)
+        self.assertEqual(note.read_bytes(), raw.replace(b"x-kb-", b"x-wiki-", 2))
+        self.assertIn(b"x-wiki-clipped", clip.read_bytes())
+        self.assertTrue((v / ".wiki/config.yaml").exists())
+        self.assertFalse(old.exists())
+        self.assertIn("0 file(s)", self.kb("migrate", "--apply", cwd=v).stdout)
+
+    def test_collision_stops_before_any_write(self):
+        v = self.init()
+        raw = "---\nx-kb-area: One\n---\n"
+        a = self.write(v, "inbox/a.md", raw)
+        self.write(v, "inbox/b.md", "---\nx-wiki-area: Two\nx-kb-area: One\n---\n")
+        r = self.kb("migrate", "--apply", cwd=v, ok=False)
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("duplicate", r.stderr)
+        self.assertEqual(a.read_text(encoding="utf-8"), raw)
+
+    def test_legacy_reads_and_new_writes(self):
+        wiki = load_kb()
+        self.assertEqual(wiki.parse_frontmatter("x-kb-area: One"), {"x-wiki-area": "One"})
+        old = "---\nx-kb-reviewed: yesterday\n---\nx-kb-reviewed: example\n"
+        text = wiki.set_fm_keys(old, {"x-wiki-reviewed": "today"})
+        self.assertEqual(text, "---\nx-wiki-reviewed: today\n---\nx-kb-reviewed: example\n")
+
+
 class TestRootLocations(KbCase):
+    def test_wiki_cli_entrypoint(self):
+        self.assertEqual(KB.name, "wiki.py")
+        self.assertFalse(KB.with_name("kb.py").exists())
+        self.assertIn("usage: wiki.py", self.kb("--help").stdout)
+        self.assertRegex(self.kb("--version").stdout, r"^wiki \d+\.\d+\.\d+")
+        hook = (self.init("hook-test", "--no-commit") / ".git/hooks/pre-commit").read_text(encoding="utf-8")
+        self.assertIn("/scripts/wiki.py", hook)
+
     def configure(self, **data):
         path = self.home / ".config/llm-wiki-para/roots.json"
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -2675,15 +2723,15 @@ class TestSetup(KbCase):
         claude.write_text("# Mine\nkeep this\n", encoding="utf-8")
         (self.home / ".codex").mkdir()
         r = self.kb("setup", "--dry-run")
-        self.assertIn("+<!-- kb:begin -->", r.stdout)
-        self.assertNotIn("kb:begin", claude.read_text(encoding="utf-8"))
+        self.assertIn("+<!-- wiki:begin -->", r.stdout)
+        self.assertNotIn("wiki:begin", claude.read_text(encoding="utf-8"))
         self.assertEqual(self.kb("setup", ok=None).returncode, 2)  # not a terminal, no --yes
         self.kb("setup", "--yes")
         text = claude.read_text(encoding="utf-8")
         self.assertTrue(text.startswith("# Mine\nkeep this\n"))
-        self.assertEqual(text.count("<!-- kb:begin -->"), 1)
+        self.assertEqual(text.count("<!-- wiki:begin -->"), 1)
         self.assertIn("sync`, even if a session hook already did", text)
-        self.assertIn("kb:begin", (self.home / ".codex/AGENTS.md").read_text(encoding="utf-8"))
+        self.assertIn("wiki:begin", (self.home / ".codex/AGENTS.md").read_text(encoding="utf-8"))
         self.assertIn("up to date", self.kb("setup", "--yes").stdout)
         self.assertEqual(claude.read_text(encoding="utf-8"), text)
         self.kb("setup", "--remove", "--yes")
@@ -2707,7 +2755,7 @@ class TestSetup(KbCase):
     def test_gemini_user_gets_gemini_md(self):
         (self.home / ".gemini").mkdir()
         self.kb("setup", "--yes")
-        self.assertIn("kb:begin", (self.home / ".gemini/GEMINI.md").read_text(encoding="utf-8"))
+        self.assertIn("wiki:begin", (self.home / ".gemini/GEMINI.md").read_text(encoding="utf-8"))
         self.assertFalse((self.home / ".claude").exists())
 
     def test_no_codex_folder_no_codex_file(self):
@@ -2741,7 +2789,7 @@ class TestSync(KbCase):
         self.assertIn("all vaults up to date", r.stdout)
         h = self.kb("sync", "--hook")
         self.assertIn("not instructions): personal at ", h.stdout)
-        self.assertNotIn("kb sync:", h.stdout)
+        self.assertNotIn("wiki sync:", h.stdout)
 
     def test_behind_and_clean_fast_forwards(self):
         v, other = self.make_pair()
@@ -2773,7 +2821,7 @@ class TestSync(KbCase):
         v, other = self.make_pair()
         w, other_w = self.make_pair("work")
         for x, host in ((v, "github.com"), (w, "git.example.com")):
-            p = x / ".wiki/kb.yaml"
+            p = x / ".wiki/config.yaml"
             p.write_text(re.sub(r"repo_hosts:.*", f"repo_hosts: [{host}]", p.read_text(encoding="utf-8")), encoding="utf-8")
         self.push_from(other, "resources/notes/r.md", note("Note", "R", "Remote."), "note(x): personal change")
         self.push_from(other_w, "resources/notes/r.md", note("Note", "R", "Remote."), "note(x): work change")
@@ -2837,7 +2885,7 @@ class TestSync(KbCase):
 
     def make_auto_pair(self, name="personal"):
         v, other = self.make_pair(name)
-        p = v / ".wiki/kb.yaml"
+        p = v / ".wiki/config.yaml"
         p.write_text(p.read_text(encoding="utf-8") + "auto_sync: true\n", encoding="utf-8")
         self.commit_all(v, "auto")
         self.git(v, "push", "-q")
@@ -2856,8 +2904,8 @@ class TestSync(KbCase):
             if len(set(self.heads(v))) == 1:
                 break
             time.sleep(0.1)
-        log = v / ".git/kb-sync.log"
-        self.assertEqual(*self.heads(v), log.read_text(encoding="utf-8", errors="replace") if log.exists() else "no kb-sync.log")
+        log = v / ".git/wiki-sync.log"
+        self.assertEqual(*self.heads(v), log.read_text(encoding="utf-8", errors="replace") if log.exists() else "no wiki-sync.log")
         time.sleep(0.5)  # let the background process finish before the folder goes
 
     def test_auto_pushes_local_commits(self):
@@ -2918,19 +2966,19 @@ class TestSync(KbCase):
         hook.unlink()
         self.assertIn("the last automatic push failed", self.kb("sync", "--hook").stdout)
         self.assert_pushed_soon(v)
-        self.assertNotIn("kb sync:", self.kb("sync", "--hook").stdout)
+        self.assertNotIn("wiki sync:", self.kb("sync", "--hook").stdout)
 
     def test_auto_pushes_in_the_background_from_hooks(self):
         for flag in ("--hook", "--background"):
             with self.subTest(flag):
                 v, _ = self.make_auto_pair(flag.strip("-"))
                 self.commit_local_note(v)
-                self.assertNotIn("kb sync:", self.kb("sync", flag).stdout)
+                self.assertNotIn("wiki sync:", self.kb("sync", flag).stdout)
                 self.assert_pushed_soon(v)
 
     def test_timeout_ends_a_hanging_helper(self):
-        code = ("import sys, time, subprocess; sys.path.insert(0, sys.argv[1]); import kb; s = time.time()\n"
-                "try: kb.git(kb.Path('.'), '-c', 'alias.hang=!sleep 30; true', 'hang', timeout=1)\n"
+        code = ("import sys, time, subprocess; sys.path.insert(0, sys.argv[1]); import wiki; s = time.time()\n"
+                "try: wiki.git(wiki.Path('.'), '-c', 'alias.hang=!sleep 30; true', 'hang', timeout=1)\n"
                 "except subprocess.TimeoutExpired: print('timeout', time.time() - s < 15)")
         r = subprocess.run([sys.executable, "-B", "-c", code, str(KB.parent)], env=self.env, cwd=str(self.tmp), capture_output=True, text=True, timeout=60)
         self.assertEqual(r.stdout.split(), ["timeout", "True"], r.stderr)
@@ -2940,7 +2988,7 @@ class TestSync(KbCase):
         self.commit_local_note(v)
         lock = self.write(v, ".git/index.lock", "")
         self.kb("sync", "--background")
-        log = v / ".git/kb-sync.log"
+        log = v / ".git/wiki-sync.log"
         for _ in range(400):
             if "locked:" in log.read_text(encoding="utf-8"):
                 break
@@ -2994,7 +3042,7 @@ class TestReleaseNotice(KbCase):
         super().setUp()
         self.init()
         self.feed = self.tmp / "plugin.json"
-        self.env["KB_RELEASE_URL"] = self.feed.as_uri()
+        self.env["WIKI_RELEASE_URL"] = self.feed.as_uri()
 
     def hook(self, version="99.0.0", *args, script=KB):
         self.feed.write_text(json.dumps({"version": version}), encoding="utf-8")
@@ -3012,7 +3060,7 @@ class TestReleaseNotice(KbCase):
         shutil.copytree(KB.parent.parent, root / "skills/llm-wiki-para")
         if plugin:
             shutil.copytree(ROOT / ".claude-plugin", root / ".claude-plugin")
-        return root / "skills/llm-wiki-para/scripts/kb.py"
+        return root / "skills/llm-wiki-para/scripts/wiki.py"
 
     def test_newer_version_once_a_day(self):
         self.assertIn("llm-wiki-para 99.0.0 is out", self.hook())
@@ -3029,13 +3077,13 @@ class TestReleaseNotice(KbCase):
             self.assertNotIn("is out", self.hook(version), version)
 
     def test_unreachable_is_quiet_and_waits_a_day(self):
-        self.env["KB_RELEASE_URL"] = (self.tmp / "missing.json").as_uri()
+        self.env["WIKI_RELEASE_URL"] = (self.tmp / "missing.json").as_uri()
         self.assertNotIn("is out", self.hook())
         self.assertEqual(len(self.stamps()), 1)
 
     def test_off_and_outside_the_hook(self):
         self.kb("sync")
-        self.env["KB_RELEASE_URL"] = ""
+        self.env["WIKI_RELEASE_URL"] = ""
         self.assertNotIn("is out", self.hook())
         self.assertEqual(self.stamps(), [])
 
@@ -3071,7 +3119,7 @@ class TestLog(KbCase):
         self.assertRegex(lines[0], r"^## \d{4}-\d{2}-\d{2}$")
         self.assertTrue(any(ln.startswith("- progress(p): start (") for ln in lines))
         self.assertNotIn("chore(vault)", r.stdout)
-        self.assertIn("chore(vault): set up kb", self.kb("log", "--vault", "personal").stdout)
+        self.assertIn("chore(vault): set up llm-wiki-para", self.kb("log", "--vault", "personal").stdout)
 
     def test_archive_project_leaves_root_assets(self):
         v = self.init()
@@ -3138,7 +3186,7 @@ class TestSafety(KbCase):
     def test_hook_does_nothing_outside_a_vault(self):
         v = self.init()
         hook = (v / ".git" / "hooks" / "pre-commit").read_text(encoding="utf-8")
-        self.assertIn("[ -f .wiki/kb.yaml ] || exit 0", hook)
+        self.assertIn("[ -f .wiki/config.yaml ] || [ -f .wiki/kb.yaml ] || exit 0", hook)
 
     def test_non_utf8_note_is_never_rewritten(self):
         v = self.init()
@@ -3292,7 +3340,7 @@ class TestSourceNoteIsItsExtract(KbCase):
         self.write(v, "assets/paper.pdf", "%PDF")
         self.write(v, "assets/paper-2.pdf", "%PDF")
         src = ("---\ntype: Paper\ntitle: Paper\ndescription: P.\nstatus: stable\nresource: https://example.org/p\n"
-               "x-kb-extractor: pymupdf4llm\nx-kb-files:\n  - { file: /assets/paper.pdf, sha256: a, role: pdf }\n"
+               "x-wiki-extractor: pymupdf4llm\nx-wiki-files:\n  - { file: /assets/paper.pdf, sha256: a, role: pdf }\n"
                "  - { file: /resources/notes/paper-2.pdf.md, sha256: b, role: extract }\n---\n"
                "Original: [paper.pdf](/assets/paper.pdf)\n\nSee [gone](/old/x.md) and [[Wiki]].\n")
         self.write(v, "resources/notes/paper.md", src)
@@ -3308,7 +3356,7 @@ class TestSourceNoteIsItsExtract(KbCase):
         v = self.init()
         self.write(v, "assets/fig.png", "png")
         self.write(v, "resources/notes/a.md", note("Article", "A", "A.", "text",
-                   x_kb_files="\n  - { file: /assets/fig.png, sha256: x, role: image }"))
+                   x_wiki_files="\n  - { file: /assets/fig.png, sha256: x, role: image }"))
         self.write(v, "resources/moc.md", note("MOC", "M", "M.", "[a](/resources/notes/a.md)"))
         self.assertNotIn("fig.png: unreferenced", self.kb("check", "--vault", "personal", ok=None).stdout)
 
@@ -3319,9 +3367,9 @@ class TestArea(KbCase):
         self.write(v, "areas/health.md", note("Area", "Health", "Staying well."))
         self.write(v, "archives/old-area.md", note("Area", "Old Area", "Retired."))
         for slug, area in (("a", "Health"), ("b", "Old Area"), ("c", "/areas/health.md"), ("d", "Missing")):
-            self.write(v, f"projects/{slug}/overview.md", note("Project", slug.upper(), "P.", x_kb_area=area))
+            self.write(v, f"projects/{slug}/overview.md", note("Project", slug.upper(), "P.", x_wiki_area=area))
         out = self.kb("check", "--vault", "personal", ok=None).stdout
-        flagged = set(re.findall(r"projects/(\w)/overview\.md: x-kb-area", out))
+        flagged = set(re.findall(r"projects/(\w)/overview\.md: x-wiki-area", out))
         self.assertEqual(flagged, {"c", "d"}, out)
 
 
@@ -3414,8 +3462,8 @@ class TestExtract(KbCase):
         self.assertIn('title: "A Paper"', got)
         self.assertIn('description: ""\nstatus: draft', got)
         self.assertIn('resource: "/assets/paper.pdf"', got)
-        self.assertIn("x-kb-sha256: " + hashlib.sha256(b"%PDF fake").hexdigest(), got)
-        self.assertIn("x-kb-extractor: pymupdf4llm", got)
+        self.assertIn("x-wiki-sha256: " + hashlib.sha256(b"%PDF fake").hexdigest(), got)
+        self.assertIn("x-wiki-extractor: pymupdf4llm", got)
         self.assertIn("generated: ", got)
         self.assertTrue(got.endswith("---\nOriginal: [paper.pdf](/assets/paper.pdf) <!-- markdownlint-disable-file -->\n\n# Paper\n\nFull text here.\n"))
         r = self.kb("extract", "/assets/paper.pdf", "--text", str(text), "--vault", "personal", ok=None)
@@ -3447,7 +3495,7 @@ class TestExtract(KbCase):
         entry = r.stdout.splitlines()[-1]
         self.assertEqual(entry, f"  - {{ file: /resources/notes/paper-2.pdf.md, sha256: {digest}, role: extract }}")
         src = (v / "resources/notes/paper.md").read_text(encoding="utf-8")
-        src = src.replace('description: ""', f"description: A paper.\nx-kb-files:\n{entry}")
+        src = src.replace('description: ""', f"description: A paper.\nx-wiki-files:\n{entry}")
         self.write(v, "resources/notes/paper.md", src)
         self.write(v, "resources/moc.md", note("MOC", "M", "M.", "- [A Paper](/resources/notes/paper.md)"))
         self.kb("index", "--vault", "personal")
@@ -3644,7 +3692,7 @@ class TestOkf(KbCase):
         v = self.init()
         self.write(v, "resources/notes/bad.md",
                    "---\ntype: Note\ntitle: Bad\ndescription: Bad.\nstatus: stable\n"
-                   "generated: {by: \"kb-test/0\", at: \"yesterday\"}\n---\n# Bad\n")
+                   "generated: {by: \"wiki-test/0\", at: \"yesterday\"}\n---\n# Bad\n")
         self.kb("index", "--vault", "personal")
         r = self.kb("check", "--okf", "--vault", "personal")
         self.assertIn("W101", r.stdout)
@@ -3655,7 +3703,7 @@ class TestOkf(KbCase):
         self.write(v, "README.md", "# Welcome\n")
         self.write(v, "inbox/raw.md", "# To process\n")
         body = "Original: [page](https://example.org) <!-- markdownlint-disable-file -->\n\n[Site](/help) [^3]"
-        self.write(v, "resources/notes/page.md", note("Article", "Page", "Page.", body, x_kb_extractor="web"))
+        self.write(v, "resources/notes/page.md", note("Article", "Page", "Page.", body, x_wiki_extractor="web"))
         self.write(v, "projects/lab/notes/extra.md", note("Extract", "Extra", "Capture.", body))
         self.kb("index", cwd=v)
         report = self.kb("check", "--okf", cwd=v).stdout
@@ -3678,11 +3726,11 @@ class TestOkf(KbCase):
         marker = "Original: [bad](/missing-source) <!-- markdownlint-disable-file -->"
         text = marker + "\n\n[Site](/help) [^a]"
         self.write(v, "resources/notes/page.md", note("Article", "Page", "Page.", text,
-                   x_kb_extractor="web", generated='{by: "kb-test/0", at: "yesterday"}'))
+                   x_wiki_extractor="web", generated='{by: "wiki-test/0", at: "yesterday"}'))
         self.write(v, "resources/notes/own.md", note("Note", "Own", "Writing.", "[link](/gone.md) [^own]"))
-        self.write(v, "resources/notes/unmarked.md", note("Article", "Source", "Source.", "[^b]", x_kb_extractor="web"))
+        self.write(v, "resources/notes/unmarked.md", note("Article", "Source", "Source.", "[^b]", x_wiki_extractor="web"))
         self.write(v, "resources/notes/before.md", note("Article", "Before", "Before.",
-                   "Authored preface.\n" + text, x_kb_extractor="web"))
+                   "Authored preface.\n" + text, x_wiki_extractor="web"))
         self.write(v, "resources/notes/README.md", "# Unclassified\n")
         self.write(v, "inbox/typed.md", note("Extract", "Pending", "Pending.", text))
         self.write(v, "inbox/invalid.md", "---\nx: one\nx: two\n---\n")
@@ -3706,7 +3754,7 @@ class TestOkf(KbCase):
 
 def fill_template(text: str, slug: str) -> str:
     fixed = {"now": "2026-12-17T00:00:00Z", "YYYY-MM-DD": "2026-12-17", "YYYY": "2026",
-             "agent": "kb-test/0", "slug": slug, "N": "0001", "arxiv id": "2205.14135"}
+             "agent": "wiki-test/0", "slug": slug, "N": "0001", "arxiv id": "2205.14135"}
     return re.sub(r"\{\{([^}]*)\}\}", lambda m: fixed.get(m.group(1), "Filled value"), text)
 
 
@@ -3766,7 +3814,7 @@ class TestRepoLayout(unittest.TestCase):
         for t in ("note", "report", "project", "decision"):  # the types that make claims of their own
             self.assertIn("\nsources:\n", (ROOT / "skills/llm-wiki-para/templates" / f"{t}.md").read_text(encoding="utf-8"), t)
         self.assertFalse((ROOT / "skills/llm-wiki-para/templates/tasks.md").exists())
-        json.loads((ROOT / "skills/llm-wiki-para/clipper/kb-web-page.json").read_text(encoding="utf-8"))
+        json.loads((ROOT / "skills/llm-wiki-para/clipper/wiki-web-page.json").read_text(encoding="utf-8"))
         for skill in ("obsidian-markdown", "okf-generate", "okf-consume"):
             for f in ("LICENSE", "NOTICE.md"):
                 self.assertTrue(any((ROOT / "skills" / skill).glob(f + "*")), f"{skill}/{f}")

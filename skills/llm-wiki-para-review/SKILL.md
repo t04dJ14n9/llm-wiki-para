@@ -1,6 +1,6 @@
 ---
 name: llm-wiki-para-review
-description: Spaced recall and look-back in an llm-wiki-para vault (scripts/review.py over the daily notes). Use when the vault's .wiki/kb.yaml lists review under extensions and the user asks for today's recall, to review, or for look-back (what the vault recorded a few days, weeks or months ago).
+description: Spaced recall and look-back in an llm-wiki-para vault (scripts/review.py over the daily notes). Use when the vault's .wiki/config.yaml lists review under extensions and the user asks for today's recall, to review, or for look-back (what the vault recorded a few days, weeks or months ago).
 ---
 
 # llm-wiki-para-review
@@ -15,11 +15,11 @@ python3 <skill>/scripts/review.py write    [--date YYYY-MM-DD] [--limit N] [--dr
 python3 <skill>/scripts/review.py lookback [--date YYYY-MM-DD]
 ```
 
-`--limit` is 5 by default; 0 means all. Today is in the vault's `timezone` (`.wiki/kb.yaml`; the computer's local time zone when it sets none).
+`--limit` is 5 by default; 0 means all. Today is in the vault's `timezone` (`.wiki/config.yaml`; the computer's local time zone when it sets none).
 
 ## Items
 
-A note is recalled when its frontmatter has `x-kb-learned: YYYY-MM-DD` and it has a `## Recall` section of questions. The learned day counts as its first review, rated good.
+A note is recalled when its frontmatter has `x-wiki-learned: YYYY-MM-DD` and it has a `## Recall` section of questions. The learned day counts as its first review, rated good.
 
 ## Recall
 

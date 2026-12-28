@@ -6,10 +6,10 @@ status: draft
 resource: {{url}}
 authors: [{{author}}]
 published: {{YYYY-MM-DD}}
-x-kb-clipped: {{YYYY-MM-DD}}
-x-kb-sha256: {{sha256 of the original if saved}}
-x-kb-pages: {{page count if known}}
-x-kb-extractor: "{{tool}}"
+x-wiki-clipped: {{YYYY-MM-DD}}
+x-wiki-sha256: {{sha256 of the original if saved}}
+x-wiki-pages: {{page count if known}}
+x-wiki-extractor: "{{tool}}"
 generated: {by: "{{agent}}", at: "{{now}}"}
 ---
 Original: [{{file name or site}}]({{/assets/<file> or the URL}}) <!-- markdownlint-disable-file -->

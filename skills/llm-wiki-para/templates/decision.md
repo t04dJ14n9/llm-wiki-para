@@ -3,7 +3,7 @@ type: Decision
 title: "{{the decision, as a short statement}}"
 description: "{{what was decided and why, in one sentence}}"
 status: stable
-x-kb-decided: "{{YYYY-MM-DD}}"
+x-wiki-decided: "{{YYYY-MM-DD}}"
 # superseded_by: /projects/{{slug}}/decisions/{{NNN}}-{{slug}}.md (add with status: deprecated when replaced)
 sources:
   - id: "{{source-id}}"

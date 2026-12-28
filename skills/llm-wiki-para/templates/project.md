@@ -3,8 +3,8 @@ type: Project
 title: "{{project title}}"
 description: "{{the outcome, in one sentence}}"
 status: draft
-x-kb-project-status: active
-x-kb-area: "{{area title}}"
+x-wiki-project-status: active
+x-wiki-area: "{{area title}}"
 sources:
   - id: "{{source-id}}"
     resource: "{{/resources/notes/<source>.md or a URL}}"

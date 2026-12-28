@@ -42,33 +42,33 @@ jobs:
         run: python tests/run.py
 
       - name: Run the command line
-        run: python skills/llm-wiki-para/scripts/kb.py --version
+        run: python skills/llm-wiki-para/scripts/wiki.py --version
 
       - name: Start and check a fresh vault
         shell: bash
         env:
-          KB_VAULTS_DIR: ${{ runner.temp }}/vaults
+          VAULT_ROOT: ${{ runner.temp }}/vaults
           GIT_AUTHOR_NAME: ci
           GIT_AUTHOR_EMAIL: ci@example.invalid
           GIT_COMMITTER_NAME: ci
           GIT_COMMITTER_EMAIL: ci@example.invalid
         run: |
-          python skills/llm-wiki-para/scripts/kb.py init ci-vault --description "CI vault."
-          python skills/llm-wiki-para/scripts/kb.py init ci-vault | grep "nothing to add"
-          python skills/llm-wiki-para/scripts/kb.py check --vault ci-vault
-          python skills/llm-wiki-para/scripts/kb.py index --check --vault ci-vault
-          python skills/llm-wiki-para/scripts/kb.py check --okf --vault ci-vault
-          python skills/llm-wiki-para/scripts/kb.py sync --hook
+          python skills/llm-wiki-para/scripts/wiki.py init ci-vault --description "CI vault."
+          python skills/llm-wiki-para/scripts/wiki.py init ci-vault | grep "nothing to add"
+          python skills/llm-wiki-para/scripts/wiki.py check --vault ci-vault
+          python skills/llm-wiki-para/scripts/wiki.py index --check --vault ci-vault
+          python skills/llm-wiki-para/scripts/wiki.py check --okf --vault ci-vault
+          python skills/llm-wiki-para/scripts/wiki.py sync --hook
 
       - name: Lint a fresh vault with its markdownlint config
         if: matrix.os == 'ubuntu-latest' && matrix.python == '3.14'
         shell: bash
         env:
-          KB_VAULTS_DIR: ${{ runner.temp }}/lint-vaults
+          VAULT_ROOT: ${{ runner.temp }}/lint-vaults
         run: |
-          python skills/llm-wiki-para/scripts/kb.py init lint-vault --description "Lint vault."
-          cp tests/lint/*.md "$KB_VAULTS_DIR/lint-vault/resources/notes/"
-          cd "$KB_VAULTS_DIR/lint-vault"
+          python skills/llm-wiki-para/scripts/wiki.py init lint-vault --description "Lint vault."
+          cp tests/lint/*.md "$VAULT_ROOT/lint-vault/resources/notes/"
+          cd "$VAULT_ROOT/lint-vault"
           npx --yes markdownlint-cli2@0.25.0
 
       - name: Tests left the repo unchanged

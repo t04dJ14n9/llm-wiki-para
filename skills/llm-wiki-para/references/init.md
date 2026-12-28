@@ -1,18 +1,18 @@
 # Starting a vault (`/llm-wiki-para:init` in Claude Code; ask for it in Codex or Cursor)
 
-`kb.py init <name>` (or a path) sets up `<name>/` in the first `VAULT_ROOT` folder (default `~/vaults`), or adds what an existing vault lacks. It never overwrites a file and ends by listing what it added and what it left alone. Running it twice changes nothing.
+`wiki.py init <name>` (or a path) sets up `<name>/` in the first `VAULT_ROOT` folder (default `~/vaults`), or adds what an existing vault lacks. It never overwrites a file and ends by listing what it added and what it left alone. Running it twice changes nothing.
 
-Options: `--lang zh-CN`, `--description "<one sentence an agent uses to pick this vault>"`, `--title`, `--timezone Europe/Berlin` (left out of `kb.yaml` when not given: the computer's local time zone is used), `--human human:<you>`, `--repo-hosts github.com,git.example.com`, `--extensions daily`, `--templates` (copy the default templates to `.wiki/templates/` to edit them), `--no-commit`, `--no-hook`.
+Options: `--lang zh-CN`, `--description "<one sentence an agent uses to pick this vault>"`, `--title`, `--timezone Europe/Berlin` (left out of `config.yaml` when not given: the computer's local time zone is used), `--human human:<you>`, `--repo-hosts github.com,git.example.com`, `--extensions daily`, `--templates` (copy the default templates to `.wiki/templates/` to edit them), `--no-commit`, `--no-hook`.
 
 Steps for the agent:
 
 0. On a new machine, set the roots first (next section). Ask about local and SSH locations and what each is for.
 1. Ask for the vault name if the user gave none, and for a one-sentence description if the vault is new (it is how agents pick a vault later). Ask the language only if they mentioned one.
-2. Run `kb.py init <name> [options]` and show the user its list.
-3. If it printed `next: run ... setup`, run `kb.py setup --dry-run`, show the diff, and run `kb.py setup --yes` only after the user says yes. It adds the llm-wiki-para block to `~/.claude/CLAUDE.md` if `~/.claude` exists, to `~/.codex/AGENTS.md` if `~/.codex` exists, and to `~/.gemini/GEMINI.md` if `~/.gemini` exists. Cursor has no such file: run `kb.py setup --print` and ask the user to paste the block into Cursor Settings > Rules > User Rules.
-4. Tell the user two things they do once by hand, if they use them: import `.wiki/clipper/kb-web-page.json` in Obsidian Web Clipper's settings (and pick this vault there), and open the vault folder in their editor (Obsidian, VS Code or another).
+2. Run `wiki.py init <name> [options]` and show the user its list.
+3. If it printed `next: run ... setup`, run `wiki.py setup --dry-run`, show the diff, and run `wiki.py setup --yes` only after the user says yes. It adds the llm-wiki-para block to `~/.claude/CLAUDE.md` if `~/.claude` exists, to `~/.codex/AGENTS.md` if `~/.codex` exists, and to `~/.gemini/GEMINI.md` if `~/.gemini` exists. Cursor has no such file: run `wiki.py setup --print` and ask the user to paste the block into Cursor Settings > Rules > User Rules.
+4. Tell the user two things they do once by hand, if they use them: import `.wiki/clipper/wiki-web-page.json` in Obsidian Web Clipper's settings (and pick this vault there), and open the vault folder in their editor (Obsidian, VS Code or another).
 
-What init creates: folders (inbox, assets, projects, areas, resources/notes, archives, daily when the daily extension is on), a shared `resources/moc.md` map, the root `index.md` with OKF keys, `AGENTS.md` (no `CLAUDE.md`: Claude Code reads `AGENTS.md` itself), `.wiki/kb.yaml`, LFS lines in `.gitattributes` (every file in `/assets/`, plus PDFs and images anywhere), `.wiki/cache/` (gitignored, for downloads before they are placed), llm-wiki-para's keys merged into `.obsidian/app.json` (Markdown links with absolute paths, attachments in `assets`, new notes in `inbox`), and `.obsidian/daily-notes.json` putting daily notes in `daily/` as `YYYY-MM-DD.md` when the daily extension is on and `.vscode/settings.json`, the Web Clipper template, `.markdownlint-cli2.jsonc` (markdownlint's defaults with llm-wiki-para's few changes, for an optional style lint in the editor or with `npx --yes markdownlint-cli2`; no step here needs it), folder indexes, `git init`, `git lfs install --local`, a pre-commit hook, and one commit `chore(vault): set up llm-wiki-para`.
+What init creates: folders (inbox, assets, projects, areas, resources/notes, archives, daily when the daily extension is on), a shared `resources/moc.md` map, the root `index.md` with OKF keys, `AGENTS.md` (no `CLAUDE.md`: Claude Code reads `AGENTS.md` itself), `.wiki/config.yaml`, LFS lines in `.gitattributes` (every file in `/assets/`, plus PDFs and images anywhere), `.wiki/cache/` (gitignored, for downloads before they are placed), llm-wiki-para's keys merged into `.obsidian/app.json` (Markdown links with absolute paths, attachments in `assets`, new notes in `inbox`), and `.obsidian/daily-notes.json` putting daily notes in `daily/` as `YYYY-MM-DD.md` when the daily extension is on and `.vscode/settings.json`, the Web Clipper template, `.markdownlint-cli2.jsonc` (markdownlint's defaults with llm-wiki-para's few changes, for an optional style lint in the editor or with `npx --yes markdownlint-cli2`; no step here needs it), folder indexes, `git init`, `git lfs install --local`, a pre-commit hook, and one commit `chore(vault): set up llm-wiki-para`.
 
 ## Vault and code roots
 
@@ -27,13 +27,13 @@ Two environment variables tell every agent where to look. Each can list several 
 2. Show the lines, and add them only after the user agrees. Use absolute paths in JSON, where `~` and `$HOME` are not expanded.
    - Shell profile, for Codex, Cursor and Gemini CLI: `export VAULT_ROOT="$HOME/vaults"` and `export CODE_ROOT="$HOME/code:/data/p4"`. On Windows, `setx VAULT_ROOT "%USERPROFILE%\vaults"`.
    - Claude Code: the same two names under `env` in `~/.claude/settings.json`, which also reaches its hooks.
-3. In a shell that has them, run `kb.py setup --dry-run`, then `--yes` once the user agrees. The user-level block then names every root, so an agent that doesn't inherit the variables still finds them. Run it again after changing a root.
+3. In a shell that has them, run `wiki.py setup --dry-run`, then `--yes` once the user agrees. The user-level block then names every root, so an agent that doesn't inherit the variables still finds them. Run it again after changing a root.
 
 `KB_VAULTS_DIR`, the older name for a single vaults folder, still works when `VAULT_ROOT` is unset. Two vaults with the same name in different roots need a path instead of a name.
 
 ### Machine-specific roots and SSH
 
-Optionally create `~/.config/llm-wiki-para/roots.json` on each machine. Run `kb.py roots` to check the effective list. Each entry has a path, an optional host (defaults to `local`) and an optional short, one-line description. Say which work belongs there. For an SSH host, choose the alias from that machine's SSH config. Keep connection settings and keys in SSH.
+Optionally create `~/.config/llm-wiki-para/roots.json` on each machine. Run `wiki.py roots` to check the effective list. Each entry has a path, an optional host (defaults to `local`) and an optional short, one-line description. Say which work belongs there. For an SSH host, choose the alias from that machine's SSH config. Keep connection settings and keys in SSH.
 
 ```json
 {
@@ -56,19 +56,19 @@ Optionally create `~/.config/llm-wiki-para/roots.json` on each machine. Run `kb.
 
 A fresh vault starts with `resources/moc.md`, a typed map. This creates just two indexes. The root `index.md` keeps the OKF header and links to `resources/index.md`, which lists the map as a single bullet labeled `moc`. Empty folders such as `resources/notes/` and `archives/` have no index yet.
 
-After adding the first typed note in a branch, run `kb.py index`. Folder rows are bare links, so there is nothing to fill in. `kb.py check` flags notes with no description. `kb.py mv` rewrites links across moves. `init` preserves existing indexes. Follow the [migration steps](conventions.md#migrating-the-recursive-catalog-from-pr-5) to upgrade an older vault.
+After adding the first typed note in a branch, run `wiki.py index`. Folder rows are bare links, so there is nothing to fill in. `wiki.py check` flags notes with no description. `wiki.py mv` rewrites links across moves. `init` preserves existing indexes. Follow the [migration steps](conventions.md#migrating-the-recursive-catalog-from-pr-5) to upgrade an older vault.
 
 ## Map size
 
-The default `moc_group_limit: 20` in `.wiki/kb.yaml` sets the threshold for a warning. It applies separately to each section in the shared and project maps. Use a positive integer to change it. See conventions.md for grouping and migration.
+The default `moc_group_limit: 20` in `.wiki/config.yaml` sets the threshold for a warning. It applies separately to each section in the shared and project maps. Use a positive integer to change it. See conventions.md for grouping and migration.
 
 ## File names
 
-File and folder names can use any language, mixed case and spaces, such as `projects/读书计划/overview.md` and `resources/notes/Python 入门.md`. To have `kb.py check` warn about anything but lowercase ASCII slugs, set `filenames: ascii` in `.wiki/kb.yaml` (the default is `unicode`). Changing the setting leaves existing files in place. Use `kb.py mv` for renames. `kb.py check` warns about characters and names Windows forbids (`CON`, `NUL`, `COM1` and the like, with any extension) and about names that differ only in case. It compares names in Unicode NFC, so a file that macOS stored decomposed still matches a link typed elsewhere, and generated links use NFC. A full-width space can stay raw in a link; write an ASCII space as `%20`. Keep reserved names such as `index.md`, `log.md` and the project records (`overview.md`, `todo.md`, `moc.md`) in their standard form.
+File and folder names can use any language, mixed case and spaces, such as `projects/读书计划/overview.md` and `resources/notes/Python 入门.md`. To have `wiki.py check` warn about anything but lowercase ASCII slugs, set `filenames: ascii` in `.wiki/config.yaml` (the default is `unicode`). Changing the setting leaves existing files in place. Use `wiki.py mv` for renames. `wiki.py check` warns about characters and names Windows forbids (`CON`, `NUL`, `COM1` and the like, with any extension) and about names that differ only in case. It compares names in Unicode NFC, so a file that macOS stored decomposed still matches a link typed elsewhere, and generated links use NFC. A full-width space can stay raw in a link; write an ASCII space as `%20`. Keep reserved names such as `index.md`, `log.md` and the project records (`overview.md`, `todo.md`, `moc.md`) in their standard form.
 
 Set `titles: filename` independently to require exact, case-sensitive matches between a note’s frontmatter title and its filename without the final `.md`. For example, `Python 入门.md` has `title: "Python 入门"`, `overview.md` has `title: "overview"` and `guide.pdf.md` has `title: "guide.pdf"`. The default is `free`.
 
-Run `kb.py check` to preview mismatches. `kb.py check --fix` updates titles, area references and indexes. It leaves the bundle title, tooling, inbox, assets and captured bodies alone. `kb.py mv` keeps titles in sync on rename. Omit `--title` during extraction so the script derives it from the destination.
+Run `wiki.py check` to preview mismatches. `wiki.py check --fix` updates titles, area references and indexes. It leaves the bundle title, tooling, inbox, assets and captured bodies alone. `wiki.py mv` keeps titles in sync on rename. Omit `--title` during extraction so the script derives it from the destination.
 
 ## VS Code settings
 

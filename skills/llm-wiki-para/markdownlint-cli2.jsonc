@@ -1,4 +1,4 @@
-// markdownlint-cli2 settings for a kb vault, written by `kb.py init`.
+// markdownlint-cli2 settings for a wiki vault, written by `wiki.py init`.
 // Run from the vault root: npx --yes markdownlint-cli2
 // markdownlint's defaults, changed only where llm-wiki-para's note format needs it.
 // A source note opts out on its Original: line (<!-- markdownlint-disable-file -->),

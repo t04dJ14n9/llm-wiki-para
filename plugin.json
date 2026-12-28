@@ -1,7 +1,7 @@
 {
   "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
   "name": "llm-wiki-para",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "description": "Knowledge vaults of Markdown notes in Git: OKF 0.3 with PARA folders and maps, one full-text note per source, passage links into PDFs, and safe sync at session start.",
   "author": {
     "name": "t04dJ14n9",

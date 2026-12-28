@@ -7,7 +7,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/llm-wiki-para/scripts/kb.py\" sync --hook 2>/dev/null || python \"${CLAUDE_PLUGIN_ROOT}/skills/llm-wiki-para/scripts/kb.py\" sync --hook",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/llm-wiki-para/scripts/wiki.py\" sync --hook 2>/dev/null || python \"${CLAUDE_PLUGIN_ROOT}/skills/llm-wiki-para/scripts/wiki.py\" sync --hook",
             "timeout": 30
           }
         ]
@@ -18,7 +18,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/llm-wiki-para/scripts/kb.py\" sync --background 2>/dev/null || python \"${CLAUDE_PLUGIN_ROOT}/skills/llm-wiki-para/scripts/kb.py\" sync --background",
+            "command": "python3 \"${CLAUDE_PLUGIN_ROOT}/skills/llm-wiki-para/scripts/wiki.py\" sync --background 2>/dev/null || python \"${CLAUDE_PLUGIN_ROOT}/skills/llm-wiki-para/scripts/wiki.py\" sync --background",
             "timeout": 10
           }
         ]
