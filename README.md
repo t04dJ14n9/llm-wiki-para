@@ -113,6 +113,8 @@ export CODE_ROOT="$HOME/code:/data/p4"    # checkouts at <root>/<host>/<path>, G
 
 Put them in your shell profile, and under `env` in `~/.claude/settings.json` for Claude Code. `kb.py setup` then writes the folders into the user-level block. Or ask your agent to do it: the steps are in [vault and code roots](skills/llm-wiki-para/references/init.md#vault-and-code-roots).
 
+For [machine-specific roots and SSH](skills/llm-wiki-para/references/init.md#machine-specific-roots-and-ssh), add `~/.config/llm-wiki-para/roots.json` and run `kb.py roots`. Each path can include an SSH alias and a one-line description. Local vault operations stay on this machine.
+
 ### Claude Code
 
 ```text

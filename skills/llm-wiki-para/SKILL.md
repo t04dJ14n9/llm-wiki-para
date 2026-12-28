@@ -12,6 +12,7 @@ description: Read and write the user's knowledge vaults (OKF 0.3 Markdown under 
 Vaults live in `<root>/<name>/`, one Git repo each, for every root in `VAULT_ROOT` (default `~/vaults`). Code lives outside the vaults, in the roots in `CODE_ROOT`. Either variable can list several folders, separated like `PATH`. The script is `scripts/kb.py` in this skill's folder; run it with `python3` (`python` on Windows). It is standard library only. Run it, `git` and every command in the references from the vault's root folder; paths in them are relative to it.
 
 ```
+kb.py roots                         list code and vault paths, SSH aliases and descriptions
 kb.py find --vaults                 list vaults and their descriptions
 kb.py find <words> [--vault v] [--include-deprecated]      search titles, descriptions, keys (--body for bodies)
 kb.py find --key <url|arXiv|DOI|ISBN|sha256>   or  --file <path>   duplicate check
@@ -36,6 +37,8 @@ kb.py setup                         the user-level line (shows the diff, asks)
 First match wins: the vault the user names; the vault whose `.wiki/kb.yaml` `repo_hosts` owns the current repo's host; the vault whose root `index.md` description fits the topic (`kb.py find --vaults`); otherwise ask. A fact never crosses vaults. Work material goes only to the work vault.
 
 Read the vault's `.wiki/kb.yaml`: write notes, titles and descriptions in its `language`, whatever language the chat is in; dates use its `timezone`, or the computer's local time zone when it sets none. For each name under `extensions`, read `../llm-wiki-para-<name>/SKILL.md` beside this skill and follow it; ignore the others.
+
+Run `kb.py roots` before choosing a location. Use the one-line descriptions to select the right host even if a local clone exists. For SSH roots run commands on that host, respecting vault access rules ([configuration](references/init.md#machine-specific-roots-and-ssh)).
 
 In a Git checkout, run `kb.py find --repo` before changing directories. Code is at `<CODE_ROOT>/<host>/<path>`, with branch worktrees at `<repo>/.worktree/<branch>` (references/code-repos.md).
 

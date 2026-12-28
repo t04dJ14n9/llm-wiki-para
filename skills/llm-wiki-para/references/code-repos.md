@@ -10,7 +10,7 @@ The vault never holds code. Every checkout, from any version control system, has
 ```
 
 - **Which VCS:** the path doesn't say. Read it from the card's `resource`: `p4://` is Perforce, any other repository URL is Git. Without a card, look in the checkout: `.git` means Git, a `P4CONFIG` file (often `.p4config`) means Perforce. With neither, ask the user; don't guess from the host's name.
-- **Find a checkout:** build the path from the card's `resource`, without the scheme, port or trailing `.git`. `CODE_ROOT` can list several folders: try each in order.
+- **Find a checkout:** build the path from the card's `resource`, without the scheme, port or trailing `.git`. Run `kb.py roots`, choose the host by its description, then try matching folders in order. On an SSH host, run Git, worktrees, builds and language servers there. See [machine-specific roots](init.md#machine-specific-roots-and-ssh).
 - **Get a missing one:** clone or sync it to that path under the first root, with the VCS's own command, when the user wants it on this machine. For Perforce, set the client's `Root` to that folder; its view can stay sparse.
 
 The vault keeps one Repository card per repo in `resources/notes/repo-<name>.md` (template: repository.md).

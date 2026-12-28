@@ -2586,6 +2586,60 @@ class TestFind(KbCase):
         self.assertIn("repo-home-lab.md", self.kb("find", "--repo", "--vault", "personal", cwd=repo).stdout)
 
 
+class TestRootLocations(KbCase):
+    def configure(self, **data):
+        path = self.home / ".config/llm-wiki-para/roots.json"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(data), encoding="utf-8")
+
+    def test_locations_and_context(self):
+        self.env["CODE_ROOT"] = str(self.home / "code")
+        self.configure(code=[{"path": "~/code", "description": "Local projects."},
+                             {"host": "builder", "path": "/src/team code", "description": "Build the game here."}],
+                       vaults=[{"host": "local", "path": "~/notes", "description": "Team vaults."}])
+        listing = self.kb("roots").stdout
+        self.assertEqual(len(listing.splitlines()), 3)
+        self.assertIn("code [local] " + (self.home / "code").as_posix() + " - Local projects.", listing)
+        self.assertIn("vaults [local] " + (self.home / "notes").as_posix(), listing)
+        self.assertIn("code [ssh builder] /src/team code - Build the game here.", listing)
+        self.assertIn(listing, self.kb("setup", "--print").stdout)
+        self.assertIn(listing.strip(), self.kb("sync", "--hook").stdout)
+        self.kb("init", "team", "--no-commit")
+        self.assertTrue((self.home / "notes/team/index.md").exists())
+        context = json.loads(self.kb("sync", "--hook", "--format", "cursor").stdout)
+        self.assertIn(listing.strip(), context["additional_context"])
+
+    def test_ssh_vault_never_becomes_a_local_path(self):
+        self.init()
+        self.configure(vaults=[{"host": "elsewhere", "path": "~/vaults"}],
+                       code=[{"host": "builder", "path": "/code"}])
+        self.assertIn("[ssh elsewhere] ~/vaults", self.kb("roots").stdout)
+        self.assertEqual(len(self.kb("find", "--vaults").stdout.splitlines()), 1)
+        self.kb("check", "--vault", "personal")
+        self.assertIn("ssh builder", self.kb("sync", "--hook").stdout)
+
+    def test_local_defaults_and_environment_override(self):
+        self.configure(code=[{"path": "~/src"}, {"host": "lab", "path": "/work"}])
+        self.assertIn((self.home / "src").as_posix(), self.kb("roots").stdout)
+        self.env["CODE_ROOT"] = str(self.tmp / "override")
+        listing = self.kb("roots").stdout
+        self.assertIn((self.tmp / "override").as_posix(), listing)
+        self.assertNotIn((self.home / "src").as_posix(), listing)
+        self.assertIn("[ssh lab] /work", listing)
+
+    def test_bad_rows_fail_before_writes(self):
+        for row in [{}, {"path": "foo"}, {"path": "~/src", "host": "-oBad"},
+                    {"path": "/code", "description": "two\nlines"},
+                    {"path": "/code", "host": "build", "unexpected": 1}]:
+            with self.subTest(row=row):
+                self.configure(code=[row])
+                r = self.kb("roots", ok=False)
+                self.assertEqual(r.returncode, 2)
+                self.assertIn("roots.json", r.stderr)
+                self.assertNotIn("Traceback", r.stderr)
+                self.kb("sync", "--hook")
+
+
 class TestVaultRoots(KbCase):
     def test_vaults_come_from_every_root(self):
         first, second = self.tmp / "one", self.tmp / "two"

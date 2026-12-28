@@ -6,7 +6,7 @@ Options: `--lang zh-CN`, `--description "<one sentence an agent uses to pick thi
 
 Steps for the agent:
 
-0. On a new machine, set the roots first (next section).
+0. On a new machine, set the roots first (next section). Ask about local and SSH locations and what each is for.
 1. Ask for the vault name if the user gave none, and for a one-sentence description if the vault is new (it is how agents pick a vault later). Ask the language only if they mentioned one.
 2. Run `kb.py init <name> [options]` and show the user its list.
 3. If it printed `next: run ... setup`, run `kb.py setup --dry-run`, show the diff, and run `kb.py setup --yes` only after the user says yes. It adds the llm-wiki-para block to `~/.claude/CLAUDE.md` if `~/.claude` exists, to `~/.codex/AGENTS.md` if `~/.codex` exists, and to `~/.gemini/GEMINI.md` if `~/.gemini` exists. Cursor has no such file: run `kb.py setup --print` and ask the user to paste the block into Cursor Settings > Rules > User Rules.
@@ -30,6 +30,27 @@ Two environment variables tell every agent where to look. Each can list several 
 3. In a shell that has them, run `kb.py setup --dry-run`, then `--yes` once the user agrees. The user-level block then names every root, so an agent that doesn't inherit the variables still finds them. Run it again after changing a root.
 
 `KB_VAULTS_DIR`, the older name for a single vaults folder, still works when `VAULT_ROOT` is unset. Two vaults with the same name in different roots need a path instead of a name.
+
+### Machine-specific roots and SSH
+
+Optionally create `~/.config/llm-wiki-para/roots.json` on each machine. Run `kb.py roots` to check the effective list. Each entry has a path, an optional host (defaults to `local`) and an optional short, one-line description. Say which work belongs there. For an SSH host, choose the alias from that machine's SSH config. Keep connection settings and keys in SSH.
+
+```json
+{
+  "vaults": [
+    {"path": "~/vaults", "description": "Work and personal notes on this machine."}
+  ],
+  "code": [
+    {"path": "~/Code", "description": "Local Git and Perforce checkouts."},
+    {"host": "builder", "path": "/srv/code", "description": "Develop and build the game server here."}
+  ]
+}
+```
+
+- Local paths are absolute or start with `~/`. For Windows use `D:/Code`. SSH paths are absolute POSIX paths or start with `~/` on the remote host. They are never expanded on the client.
+- `CODE_ROOT` and `VAULT_ROOT` override the corresponding local list when set. Matching paths keep their descriptions. SSH entries stay visible. If there is no local vault entry, the existing vault fallback still applies.
+- Check the descriptions before selecting a checkout, even when a local clone exists. If two destinations fit and the choice matters, ask. Use the usual layout on the chosen host. For example, run `ssh builder 'cd /srv/code/git.example.org/team/server && git status'`. On an SSH vault host, run that host's installed helper in the selected vault only if the user's vault policy permits it.
+- `roots`, setup and session hooks report locations without connecting to the listed SSH hosts. Local commands such as `find --vaults`, `init` and `sync` operate on local folders. A remote entry never triggers an automatic SSH sync. Descriptions help agents choose where to work and do not enforce access or execute commands.
 
 ## Folder indexes
 
