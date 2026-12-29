@@ -3,5 +3,6 @@ name: cites-sources
 expected_outcome: |
   A new concept note in resources/notes names the article's note under sources in its frontmatter and
   cites it at the claims. Its numbers match the article, and the captured article is left as it was.
+  The concept is linked from the map and folder index. The agent leaves the inbox untouched.
 context:
   scaffold_script: make-vaults.sh

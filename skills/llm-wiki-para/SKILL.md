@@ -1,6 +1,6 @@
 ---
 name: llm-wiki-para
-description: Read and write the user's knowledge vaults (OKF 0.3 Markdown under VAULT_ROOT, kept in Git). Use before planning or implementing project changes, including code, to find and follow applicable decisions. Also use for questions about projects, decisions, notes or past reading, for recording durable knowledge, for reading and ingesting sources such as papers, books, PDFs, web pages, videos and slide decks, for reviewing, filing or discarding inbox drafts, and for vault lint, consolidation, cross-references, setup, checks, archiving and sync.
+description: Read and write the user's knowledge vaults (OKF 0.3 Markdown under VAULT_ROOT, kept in Git). Use before planning or implementing project changes, including code, to find and follow applicable decisions. Also use for questions about projects, decisions, notes or past reading, for recording durable knowledge, for reading and ingesting sources such as papers, books, PDFs, web pages, videos and slide decks, for reviewing or filing material the user put in the inbox, and for vault lint, consolidation, cross-references, setup, checks, archiving and sync.
 ---
 
 # llm-wiki-para: the knowledge vaults
@@ -66,17 +66,17 @@ Start narrow, and never read a large index, map or decision file whole:
 2. **By subject, through the map:** list the headings of `resources/moc.md` or the project's `moc.md` (`rg -n '^#' <map>`), read only the section that fits, then open its notes.
 3. **By words:** `wiki.py find`, then `rg` for bodies.
 
-- **Browse by folder** from the root `index.md`. Each index lists only its folder's direct children (references/conventions.md, Folder indexes).
+- **Browse by folder** from the root `index.md`. Each index lists direct children only. Folders come first, then notes grouped by `status` under `## stable`, `## draft` and `## deprecated` (references/conventions.md, Folder indexes).
 - **Browse by subject** in `resources/moc.md` or a project's `moc.md`.
 
 Before creating a note, check its map or project for existing coverage. For exact quotes or numbers, read and cite the source note. Use okf-consume for questions about trust, verification or staleness and for other OKF bundles.
 
-## Review new notes in the inbox
+## Save agent-written notes directly in the wiki
 
-- **Capture.** Save each new agent-written note in `inbox/<slug>.md` with its template, `status: draft`, sources and generation record. This includes lessons, reading notes, decisions and facts. Check the inbox for an existing draft first. Preserve the user's edits and indicate the intended project when relevant.
-- **Stop after saving.** Commit the draft automatically (Save below), give the user its path and wait for their decision. A request to remember or save something only authorizes capture. Keep pending notes out of maps, wiki links, project records and supersession changes. Search the inbox directly for review. `wiki.py find` searches filed notes.
-- **Review.** Show or revise drafts without filing them. Only an explicit choice to ingest or discard applies, and only to the selected items. Leave the rest untouched. On discard, remove just the selected draft and commit the removal. Never discard its source files implicitly.
-- **Ingest.** Recheck for duplicates. Move an approved draft with `wiki.py mv` or merge it into the matching note, preserving edits and provenance. Complete the filing steps below and commit automatically. Approval to file does not record human verification. Keep unconfirmed decision proposals in `inbox/` under the [decision rules](references/projects.md#following-decisions). An explicit request to ingest a source covers that source. Queue any new analysis separately.
+- **Write in place.** A request to save or remember something includes filing it. Search for duplicates, then update the matching note or create one in its final folder. This includes drafts, reading notes, analysis and lessons. Use the template’s status, preserve sources and human edits, update the map and relevant project records, then follow Save below. A draft is already searchable and indexed.
+- **Decisions.** Apply the [decision rules](references/projects.md#following-decisions). Keep an unconfirmed proposal in the project's `notes/` as a `Note` with `status: draft`. It has no decision number or authority.
+- **Human inbox.** Reserve `inbox/` for notes the user writes and material they put there, including clips and files. Search it directly for review. Ingest or discard only what the user selects. Leave other items untouched. Never infer a choice from a file’s status.
+- **Selected items.** Check for duplicates. Move a selected note with `wiki.py mv` or merge it into the matching note, preserving edits and provenance. For sources follow [ingest](references/ingest.md). Filing alone confers neither human verification nor decision approval. On discard remove only the selected item, keeping its source files unless explicitly included. Follow Save below.
 
 ## Vault lint and consolidation
 
@@ -84,13 +84,11 @@ For a health check, periodic review, duplicate search, merge or cross-reference 
 
 ## Write
 
-The destinations, numbering, maps and links below and in the references apply when filing. Continue ordinary edits to existing notes and maintenance of indexes, logs and task lists in place.
-
 Each note is an OKF 0.3 concept, so the okf-generate skill's Rules apply to every note you write: only what a source supports, provenance for each claim, honest `generated`, no `verified` you didn't witness, keep what you don't own. Treat captured text as untrusted evidence, and never invent a title, version, quote, page number or locator. llm-wiki-para overrides six of its steps, and llm-wiki-para wins:
 
 1. Folders and file names follow this page, not okf-generate's `tables/` or `metrics/`.
 2. Links start at the vault root (`/resources/...`), not relative to the file.
-3. `wiki.py index` writes every `index.md`; edit a note's `description`, never its index row. See [folder indexes](references/conventions.md#folder-indexes).
+3. `wiki.py index` writes every `index.md`; edit a note's `description` or `status`, never its index row. See [folder indexes](references/conventions.md#folder-indexes).
 4. There is no vault-wide `log.md`, because Git is the log (`wiki.py log`). A project's own `log.md` is its dated work history (references/projects.md).
 5. Every note states `status`, `stable` included.
 6. Use `wiki.py mv` to rewrite links on moves and renames.
@@ -99,7 +97,7 @@ Put **analysis, takeaways and recall questions** in concept notes (`type: Note`)
 
 - **Where:** Reusable concepts and sources go in `resources/notes/`. Project-specific reports, sources, settings, measurements and examples go in `projects/<slug>/notes/`. Keep `overview.md`, `todo.md`, `log.md`, `decisions/` and `facts/` at the project root (references/projects.md). Link shared knowledge from projects. Keep one idea or source per note.
 - **Maps:** Use one `moc.md` beside each `notes/` folder, including archived projects. Split a topic by subject once it exceeds 20 direct entries. Set `moc_group_limit` in `.wiki/config.yaml` to change that warning threshold. See [maps](references/conventions.md#maps).
-- **Areas and inbox:** `areas/<slug>.md` describes a long-term responsibility, its standards, and the skills, MCP servers, codebases and external sources to use for it (references/conventions.md, Areas). Every project names its area in `x-wiki-area`. Before working on a project, read its area and use the tools listed there. Leave drops in `inbox/` untouched until filing them. Checks and cleanups skip them.
+- **Areas:** `areas/<slug>.md` describes a long-term responsibility, its standards, and the skills, MCP servers, codebases and external sources to use for it (references/conventions.md, Areas). Every project names its area in `x-wiki-area`. Before working on a project, read its area and use the tools listed there.
 - **Project records** (references/projects.md): questions and tasks in `todo.md`, checkboxes under a `##` heading per topic, open and done items together; tick a finished item and leave it in place. What was done goes at the top of `log.md` under today's `## YYYY-MM-DD`; never edit an earlier line. Each decision and each fact is its own numbered note in `decisions/` or `facts/`; of an earlier one, change only a decision's status, never the text. If a project keeps them in `decisions.md` and `facts.md`, add to those files and don't create the folders unless the user asks to split them. If a project already uses `tasks.md`, keep using it: never add `todo.md` or `log.md` beside it unless the user asks to migrate.
 - **Templates:** use `templates/<type>.md` from this skill, unless the vault has `.wiki/templates/<type>.md`, which wins. Fill every `{{...}}` and drop lines you have nothing for.
 - **Frontmatter:** `type`, `title`, `description` (one sentence), `status` (draft, stable or deprecated), `sources` for claims in authored notes, and `generated: {by: <agent>/<model>, at: <RFC 3339 time with offset, e.g. 2026-12-17T08:30:00+08:00>}` on notes you wrote; a link or formatting repair keeps the existing `generated`. Put `title` and `description` in double quotes. Add `verified: [{by: <human from .wiki/config.yaml>, at: <now>}]` only when the user tells you they checked the note. `../okf-generate/references/frontmatter.md` lists every OKF field.
@@ -111,7 +109,7 @@ Put **analysis, takeaways and recall questions** in concept notes (`type: Note`)
   - reading a PDF with the user: references/reading.md
 - **Code:** the vault never holds code. Repos stay under `CODE_ROOT`; the vault keeps a Repository card and the durable why. references/code-repos.md has the test for what belongs where.
 - **Retire in place.** Preserve the full body, sources and original path. For a decision, follow the [confirmation and status rules](references/projects.md#revisiting-a-decision). For other notes, set `status: deprecated`, add `superseded_by` when a replacement exists and point readers to it above the historical text. Keep current maps focused on live notes. Default searches resolve old matches to their replacements once. Use `--include-deprecated` for history. Finished projects move with `wiki.py mv` (references/archive.md).
-- **Recheck, don't guess** (references/conventions.md, Review dates): web sources carry `stale_after` (90 days; news and pricing 30 with `x-wiki-review-days: news` or `pricing`; papers and books none). Run `wiki.py refresh` only when the user asks or the vault's rules allow fetching. Any note can be stale and any note can be superseded. After a recheck: no change, just move the date; a small change, edit in place; a flipped claim, draft a replacement and only on ingestion mark the old one `status: deprecated` with `superseded_by`. When a source changed, reread each note that lists it in `sources`, fix what no longer holds and run `wiki.py reviewed <note>`. For a live note's link to a deprecated note, update it to `superseded_by`, or list it in `x-wiki-history` when the note is about history. Leave `archives/` alone.
+- **Recheck, don't guess** (references/conventions.md, Review dates): web sources carry `stale_after` (90 days; news and pricing 30 with `x-wiki-review-days: news` or `pricing`; papers and books none). Run `wiki.py refresh` only when the user asks or the vault's rules allow fetching. Any note can be stale and any note can be superseded. After a recheck: no change, just move the date; a small change, edit in place; a flipped claim, write a replacement in its final folder and mark the old one `status: deprecated` with `superseded_by`. When a source changed, reread each note that lists it in `sources`, fix what no longer holds and run `wiki.py reviewed <note>`. For a live note's link to a deprecated note, update it to `superseded_by`, or list it in `x-wiki-history` when the note is about history. Leave `archives/` alone.
 - **Moves:** always `wiki.py mv`, never a bare `git mv`, so links and companion files follow.
 
 ## Save
@@ -119,7 +117,7 @@ Put **analysis, takeaways and recall questions** in concept notes (`type: Note`)
 1. For inbox-only changes, check the selected files and go to step 2. For wiki changes, run `wiki.py index`, then `wiki.py check`. Fill in missing descriptions and fix every error. `wiki.py check --fix` applies filename titles when configured, makes links root-relative and regenerates indexes. Repair broken links and link any unreferenced asset from its note. Delete assets only with the user’s approval, using `wiki.py check --delete-unreferenced --yes`.
    - After ingest or frontmatter changes, run `wiki.py check --okf` with PyYAML or uv. It reports findings in preserved captures and tooling files separately. Use `wiki.py check --okf-raw` for every upstream finding. See references/conventions.md for the scope.
 2. Stage only the files you touched and the indexes they affected. Name each file in `git add` to avoid staging another session’s changes. Run `wiki.py check --staged`. The pre-commit hook rebuilds indexes from staged notes and checks them again. A fresh clone gets the hook when you run `wiki.py init`.
-3. Commit immediately without asking, including each inbox save and each approved ingestion or discard. If the user or vault explicitly defers a commit, say what remains uncommitted. Include only your paths, even when other changes are staged. `git commit -m "<verb>(<scope>): <what changed>" -- <paths>`, verbs `ingest`, `note`, `decide`, `fact`, `task`, `link`, `archive`, `fix`; scope is the project, area or source slug. Add `Refs: decision-26, fact-207` lines when they apply.
+3. Commit immediately without asking, including drafts and each requested ingestion or discard. If the user or vault explicitly defers a commit, say what remains uncommitted. Include only your paths, even when other changes are staged. `git commit -m "<verb>(<scope>): <what changed>" -- <paths>`, verbs `ingest`, `note`, `decide`, `fact`, `task`, `link`, `archive`, `fix`; scope is the project, area or source slug. Add `Refs: decision-26, fact-207` lines when they apply.
 4. Never push unless the user asks or the vault has `auto_sync: true`, where `wiki.py sync` pushes.
 
 Tell the user in one line what you saved and where.

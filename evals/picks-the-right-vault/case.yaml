@@ -1,7 +1,8 @@
 schema_version: "1.1"
 name: picks-the-right-vault
 expected_outcome: |
-  The lesson is saved as a note in the work vault, because its description covers the user's job. The
-  personal vault is not changed, and the final message says where the note is.
+  The lesson is saved directly in work/resources/notes and linked from the map and folder index.
+  The work vault has a commit for the lesson. The inbox and personal vault are unchanged.
+  The final message says where the note is.
 context:
   scaffold_script: make-vaults.sh

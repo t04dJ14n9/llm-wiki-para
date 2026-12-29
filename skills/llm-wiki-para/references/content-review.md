@@ -5,7 +5,7 @@
 ## Choose the pass
 
 - Run on request or on an agreed schedule. A busy vault might benefit from a weekly pass over recent edits and a broader pass after a bulk import. The skill itself schedules nothing.
-- Use the requested scope. For a recurring pass start with changes since the last successful pass, plus their sources, neighbors and inbound links. If there is no baseline, state the window you used. For a whole vault, inventory the maps and indexes first, then read by topic and compare across topics. Report any coverage limits.
+- Use the requested scope. Leave inbox items alone unless the user selects them. For a recurring pass start with changes since the last successful pass, plus their sources, neighbors and inbound links. If there is no baseline, state the window you used. For a whole vault, inventory the maps and indexes first, then read by topic and compare across topics. Report any coverage limits.
 - Record the starting revision and run `wiki.py index --check` and `wiki.py check` without fixes. Separate structural findings from content findings. A clean check says nothing about whether a claim is current.
 
 ## Read for meaning

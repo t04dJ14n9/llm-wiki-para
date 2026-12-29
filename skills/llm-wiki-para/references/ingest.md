@@ -1,6 +1,6 @@
 # Ingest a source
 
-Apply these steps only to material the user chose to ingest. For an approved agent draft, use the note workflow at the end. Keep other drafts and drops in `inbox/` until the user decides.
+Apply these steps only to material the user chose to ingest. Leave unselected inbox items untouched. Write your own notes and analysis directly in their final wiki folders.
 
 The examples below use shared resources. For project-specific evidence, use `projects/<slug>/notes/` or `archives/<slug>/notes/` throughout. Pass `--project projects/<slug>` or `--project archives/<slug>` to each `extract` call, including secondary files.
 
@@ -28,13 +28,12 @@ Keep the original in `/assets/` (web pages and videos can stay online) and put t
 6. **Complete the frontmatter** from `templates/<type>.md`: `resource` (the canonical URL), `authors`, `published`, and the type's keys when known (`x-wiki-pages`, `x-wiki-isbn`, edition, `x-wiki-page-offset`, speakers, channel). Summarize the source in one sentence in `description`. Keep the generated hash, extractor and generation record.
 7. **Link it** from a subject in the sibling `moc.md`. A project may link a reusable source directly in `resources/notes/`.
 8. **Update related notes.** Find what the vault already says on the subject: its section in `moc.md`, then `wiki.py find <words>`. Read those notes against the source.
-   - Where the source adds something, add it to the note with a citation. Draft any new concept note in `inbox/` for separate review.
+   - Where the source adds something, add it to the note with a citation. Create new concept notes directly in the appropriate `notes/` folder and link them from its map.
    - Where the source **contradicts** a note, never overwrite the old claim silently. If the source settles it, correct the note, cite the source and say what changed. If it doesn't, keep both claims in the note, each with its source and date, under a `> [!warning] Conflicting sources` callout.
-   - Leave earlier entries in a project's log, decisions and facts alone. Add a new log entry or draft a new fact instead. If a source contradicts a decision, show the user the conflict and follow [revisiting a decision](projects.md#revisiting-a-decision).
+   - Leave earlier entries in a project's log, decisions and facts alone. Add a new log entry or a new fact with its evidence in the project’s existing register. If a source contradicts a decision, show the user the conflict and follow [revisiting a decision](projects.md#revisiting-a-decision).
    - Skip this step when nothing related exists.
-9. **Commit** `ingest(<slug>): <title>`. Tell the user which notes you updated and every contradiction you found.
-
-Afterwards, search the source note with `rg` for exact quotes and numbers. Put analysis, takeaways and recall questions in concept notes (`type: Note`) that link the source note and cite each claim: a passage link `[p. 4](/assets/<slug>.pdf#page=4:~:text=start,end)` or a page link for a PDF, a heading link `[section](/resources/notes/<slug>.md#<heading-slug>)` for a web page, EPUB or deck, a timestamp for a video.
+9. **Analysis.** Search the source note with `rg` for exact quotes and numbers. Put analysis, takeaways and recall questions in concept notes (`type: Note`) that link the source note and cite each claim: a passage link `[p. 4](/assets/<slug>.pdf#page=4:~:text=start,end)` or a page link for a PDF, a heading link `[section](/resources/notes/<slug>.md#<heading-slug>)` for a web page, EPUB or deck, a timestamp for a video.
+10. **Save.** Update the map and any relevant project records. Follow the skill’s Save steps for indexing, checks and the `ingest(<slug>): <title>` commit. Tell the user which notes you updated and every contradiction you found.
 
 ## Per format
 
@@ -66,6 +65,6 @@ Afterwards, search the source note with `rg` for exact quotes and numbers. Put a
 
 **Image.** An image is not a source note. Obsidian saves a pasted image straight to `/assets/`. For one dropped in `inbox/`, move it to `/assets/`, named after the note that uses it (a source's files after its slug, a project's after the project slug, as in `/assets/home-lab-network.png`), and embed it from that note: `![alt](/assets/<name>.png)`. `wiki.py check` warns about a file in `/assets/` that nothing links to.
 
-**Approved inbox note.** Preserve the user's edits. Check [decision approval](projects.md#following-decisions) before filing any proposed decision. Leave unconfirmed proposals in `inbox/`. For each approved note, pick its type and template, give it a slug, move it with `wiki.py mv` to where its type lives (a concept to `resources/notes/`, a project note to `projects/<slug>/notes/`, an area to `areas/`, a confirmed decision to the project's `decisions/` or its existing `decisions.md`), fill in the frontmatter and link it from a map or project. A drop that is really a source (a clip, a pasted transcript) goes through the steps above instead.
+**Selected inbox note.** Preserve the user's edits and provenance. Merge into a matching note or move the selected note with `wiki.py mv` to the right folder. Choose the template, complete the frontmatter and link the note from a map or project. Moving one item leaves the other inbox files untouched. Check cross-links when filing related items together. If it proposes a decision, follow [decision approval](projects.md#following-decisions). Save unconfirmed proposals as draft project notes. A clip or pasted transcript follows the source steps above.
 
 **Code repository.** The code stays under `CODE_ROOT`; the vault gets a Repository card. See code-repos.md.

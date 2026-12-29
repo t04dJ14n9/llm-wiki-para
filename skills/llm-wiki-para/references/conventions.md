@@ -6,7 +6,7 @@
 <VAULT_ROOT>/<name>/
   index.md            OKF frontmatter and links to top-level folders and typed notes.
   AGENTS.md           vault rules, read by every agent (Claude Code 2.1.277+ reads it when there is no CLAUDE.md)
-  inbox/              drops waiting to be ingested (no type needed)
+  inbox/              notes, clips and files the user put here (no type needed)
   assets/             every attachment, flat: pasted images, each source's original named after its note (Git LFS)
   daily/              YYYY-MM-DD.md (llm-wiki-para-daily extension)
   projects/<slug>/    overview.md, todo.md, log.md, moc.md, decisions/, facts/
@@ -24,20 +24,34 @@
 
 Run `wiki.py index` at the vault root. A folder gets an `index.md` and a row in its parent when at least one Markdown file in that folder or any descendant has a nonempty string `type` and is eligible for listing. Maps (`MOC`) and extracts (`Extract`) count. Skip untyped files, `index.md`, `log.md`, dot paths, symlinks, `assets/`, `inbox/` and anything Git ignores.
 
-Omit deprecated notes from active indexes. Keep archive indexes and numbered decisions and facts complete. A retired note still participates in link checks. Keep the original body and source metadata in place and link its replacement from the top. Do not change a captured original or a historical record.
+Include deprecated notes in every folder index, even when all its notes are deprecated. A retired note still participates in link checks. Keep the original body and source metadata in place and link its replacement from the top. Do not change a captured original or a historical record.
 
 `wiki.py find` matches the old name, description and optionally body, follows `superseded_by` within that vault, and returns each replacement once before applying the limit. It skips retired notes without a usable replacement, including cycles. The type filter applies to the result. Use `--include-deprecated` for original hits. Exact `--key` and `--file` duplicate checks always show the matching source. Retired hits carry a label. To filter a search in Obsidian, add `-[status:deprecated]`.
 
 Each index lists only **direct children**. The root index always keeps the bundle’s OKF header, including `okf_version`, `title`, `description`, `license` and any other fields. Lower indexes have no frontmatter (OKF §8.1, E004).
 
-Every index body is a single bullet list without headings or generator comments. Put eligible subfolders first in name order, each as a bare link, then eligible direct typed notes in ascending filename order after Unicode NFC normalization. This includes daily notes, maps and extracts. Use the filename without its final `.md` as the link label and follow it with the note’s one-sentence `description`. Keep titles, types and status labels out of the listing.
+List subfolders first in name order as bare links. Group direct notes by frontmatter `status` under `## stable`, `## draft` and `## deprecated`, in that order. Keep the heading even for a single group and omit empty groups. A folder with only subfolders has no headings. This rule applies in archives and to numbered records too.
 
-For example, `projects/study/index.md` can contain these entries.
+Notes with a missing or invalid status remain visible under `## unknown` just before deprecated notes. The heading is a display fallback. Never set a note’s `status` to `unknown`. Run `wiki.py check` to locate the affected notes and correct their frontmatter.
+
+Within each group, sort by ascending filename after Unicode NFC normalization. Sort numbered decisions and facts by descending number instead. Use the filename without its final `.md` as the link label and follow it with the note’s one-sentence `description`. Daily notes, maps and extracts follow the same rules.
+
+For example, `projects/study/index.md` might list a retired task tracker after its current project notes.
 
 ```markdown
 - [notes/](/projects/study/notes/index.md)
-- [moc](/projects/study/moc.md) - Questions and evidence grouped by subject.
+
+## stable
+
 - [overview](/projects/study/overview.md) - Goals and current progress.
+
+## draft
+
+- [moc](/projects/study/moc.md) - Questions and evidence grouped by subject.
+
+## deprecated
+
+- [tasks](/projects/study/tasks.md) - Original task tracker.
 ```
 
 The report `projects/study/notes/trial.md` appears only in `projects/study/notes/index.md`. An extract named `trial.pdf.md` has the link label `trial.pdf`.
@@ -165,7 +179,7 @@ Link each supporting note from its map. Start a list item with the note link and
 
 `wiki.py check` warns when a section exceeds **20 direct entries**. Set `moc_group_limit: 30` in `.wiki/config.yaml` to allow 30. Only a list item starting with a link into the sibling `notes/` counts. Links in descriptions, fenced examples and child sections do not count toward the parent. Each child has its own limit. Split an oversized section into named subtopics and keep each entry with the subject it explains. The checker reports a heading and count and leaves the editorial choice to you.
 
-Keep topic headings and reading order in `moc.md`. A note may appear under several topics. Its folder index lists it once in filename order, even if it has no map entry.
+Keep topic headings and reading order in `moc.md`. A note may appear under several topics. Its folder index lists it once in its status group, even if it has no map entry.
 
 When consolidating older maps, preserve descriptions, related links, open questions and source citations. Redirect incoming links to the appropriate heading. Confirm every destination before retiring the old files. `init` adds missing files and leaves existing maps alone.
 

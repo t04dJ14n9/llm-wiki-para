@@ -139,7 +139,7 @@ class TestInit(KbCase):
         self.assertEqual(re.findall(r"^- .*?\]\(([^)]+)\)", root, re.M), ["/resources/index.md"])
         resources = (v / "resources/index.md").read_text(encoding="utf-8")
         self.assertNotRegex(root.partition("\n---\n")[2], r"(?m)^#{1,6}\s")
-        self.assertTrue(resources.startswith("- [moc](/resources/moc.md) - "))
+        self.assertTrue(resources.startswith("## draft\n\n- [moc](/resources/moc.md) - "))
         self.assertEqual(re.findall(r"^- .*?\]\(([^)]+)\)", resources, re.M), ["/resources/moc.md"])
         self.kb("index", "--check", cwd=v)
         self.assertNotIn("TODO:", (v / "index.md").read_text(encoding="utf-8"))
@@ -907,7 +907,9 @@ class TestProjectLayout(KbCase):
         self.assertIn("0 error(s)", r.stdout, r.stdout)
         listing = (base / "decisions/index.md").read_text(encoding="utf-8")
         self.assertEqual(listing.splitlines(), [
+            "## stable", "",
             "- [002-use-markdown](/projects/p/decisions/002-use-markdown.md) - 2026-12-21 · Markdown replaces plain text.",
+            "", "## deprecated", "",
             "- [001-use-plain-text](/projects/p/decisions/001-use-plain-text.md) - 2026-12-21 · Keep the format plain.",
         ])
         project_index = (base / "index.md").read_text(encoding="utf-8")
@@ -1053,6 +1055,7 @@ class TestProjectLayout(KbCase):
         self.kb("index", "--vault", "personal")
         self.assertIn("0 error(s)", self.kb("check", "--vault", "personal").stdout)
         self.assertEqual((v / base / "decisions/index.md").read_text(encoding="utf-8").splitlines(), [
+            "## draft", "",
             f"- [002-use-b](/{base}/decisions/002-use-b.md) - 2026-12-21 · active · B.",
             f"- [001-use-a](/{base}/decisions/001-use-a.md) - A."])
         good = one.read_text(encoding="utf-8")
@@ -1069,9 +1072,11 @@ class TestProjectLayout(KbCase):
         self.assertIn("0 error(s)", self.kb("check", "--staged", "--vault", "personal").stdout)
         self.commit(v)
         # Once a record is a note, its status may change, its text may not, and it stays.
-        one.write_text(good.replace("status: draft", "status: deprecated"), encoding="utf-8")
+        retired = good.replace("status: draft", "status: deprecated")
+        one.write_text(retired, encoding="utf-8")
+        self.kb("index", "--vault", "personal")
         self.assertIn("0 error(s)", self.kb("check", "--vault", "personal").stdout)
-        one.write_text(good.replace("A is simple", "A is clever"), encoding="utf-8")
+        one.write_text(retired.replace("A is simple", "A is clever"), encoding="utf-8")
         self.assertIn("the text of decision 1 changed", self.check_errors(v))
         self.git(v, "add", "-A")
         self.assertIn("the text of decision 1 changed", self.check_errors(v, "--staged"))
@@ -1227,8 +1232,9 @@ class TestCheck(KbCase):
         r = self.kb("check", "--vault", "personal")
         self.assertIn("cites deprecated resources/notes/old.md (superseded by /resources/notes/new.md)", r.stdout)
         listing = (v / "resources/notes/index.md").read_text(encoding="utf-8")
-        self.assertNotIn("old.md", listing)
-        self.assertNotIn("(deprecated)", listing)
+        self.assertEqual(listing, "## draft\n\n- [new](/resources/notes/new.md) - New idea.\n\n"
+                                  "## deprecated\n\n- [old](/resources/notes/old.md) - Old idea.\n")
+        self.assertNotIn("index.md: cites deprecated", r.stdout)
         self.write(v, "resources/notes/old.md", note("Note", "Old", "Old idea.", superseded_by="/resources/notes/nope.md"))
         self.kb("index", "--vault", "personal")
         r = self.kb("check", "--vault", "personal", ok=False)
@@ -1357,7 +1363,7 @@ class TestCheck(KbCase):
 
 
 class TestIndex(KbCase):
-    def test_retiring_last_note_prunes_only_generated_indexes(self):
+    def test_retiring_last_note_keeps_its_folder_and_ancestors(self):
         v = self.init()
         path = "resources/notes/retired/old.md"
         original = note("Note", "Old", "Old.", "Keep the full body.")
@@ -1365,11 +1371,111 @@ class TestIndex(KbCase):
         self.kb("index", cwd=v)
         listing = v / "resources/notes/retired/index.md"
         self.assertTrue(listing.exists())
+        before = listing.read_bytes()
         self.write(v, path, original.replace("status: draft", "status: deprecated"))
-        self.kb("index", cwd=v)
-        self.assertFalse(listing.exists())
-        self.assertNotIn("[notes/]", (v / "resources/index.md").read_text(encoding="utf-8"))
+        result = self.kb("index", "--check", cwd=v, ok=False)
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(result.stdout, "stale: resources/notes/retired/index.md\n")
+        self.assertEqual(listing.read_bytes(), before)
+        self.assertIn("resources/notes/retired/index.md: index is stale", self.kb("check", cwd=v, ok=False).stdout)
+        self.kb("check", "--fix", cwd=v)
+        self.assertEqual(listing.read_text(encoding="utf-8"), f"## deprecated\n\n- [old](/{path}) - Old.\n")
+        self.assertIn("[notes/]", (v / "resources/index.md").read_text(encoding="utf-8"))
+        self.assertIn("[retired/]", (v / "resources/notes/index.md").read_text(encoding="utf-8"))
         self.assertIn("Keep the full body.", (v / path).read_text(encoding="utf-8"))
+        self.kb("index", "--check", cwd=v)
+
+        self.write(v, path, original)
+        self.kb("index", cwd=v)
+        self.assertEqual(listing.read_bytes(), before)
+        self.kb("index", "--check", cwd=v)
+
+    def test_status_groups_follow_folder_rows_and_keep_root_header(self):
+        v = self.init("personal", "--lang", "zh-CN")
+        root = v / "index.md"
+        header = root.read_bytes().split(b"\n\n", 1)[0]
+        for name, status in (("a old", "deprecated"), ("b", "stable"), ("c", "draft"), ("旧", "deprecated")):
+            text = note("Note", name, "简介。").replace("status: draft", f"status: {status}")
+            self.write(v, name + ".md", text)
+        hidden = note("Note", "Hidden", "Private.").replace("status: draft", "status: deprecated")
+        for path in (".hidden.md", ".hidden/old.md", "inbox/old.md", "assets/old.md"):
+            self.write(v, path, hidden)
+        self.kb("index", cwd=v)
+        expected = ("- [resources/](/resources/index.md)\n\n"
+                    "## stable\n\n- [b](/b.md) - 简介。\n\n## draft\n\n- [c](/c.md) - 简介。\n\n"
+                    "## deprecated\n\n- [a old](/a%20old.md) - 简介。\n- [旧](/旧.md) - 简介。\n")
+        self.assertEqual(root.read_bytes(), header + b"\n\n" + expected.encode("utf-8"))
+        self.kb("index", "--check", cwd=v)
+
+    def test_legacy_active_heading_upgrades_to_a_single_stable_group(self):
+        v = self.init()
+        text = note("Area", "A", "Summary.").replace("status: draft", "status: stable")
+        self.write(v, "areas/a.md", text)
+        row = "- [a](/areas/a.md) - Summary.\n"
+        listing = self.write(v, "areas/index.md", "## Active\n\n" + row)
+        self.assertIn("stale: areas/index.md", self.kb("index", "--check", cwd=v, ok=False).stdout)
+        self.kb("index", cwd=v)
+        self.assertEqual(listing.read_text(encoding="utf-8"), "## stable\n\n" + row)
+        self.write(v, "areas/a.md", text.replace("status: stable", "status: draft"))
+        self.kb("index", cwd=v)
+        self.assertEqual(listing.read_text(encoding="utf-8"), "## draft\n\n" + row)
+        self.kb("index", "--check", cwd=v)
+
+    def test_missing_and_invalid_status_remain_visible_and_reported(self):
+        v = self.init()
+        template = note("Area", "Test", "Summary.")
+        for name, status in (("missing", ""), ("invalid", 'status: "## injected"'), ("list", "status: [stable]"),
+                             ("old", "status: deprecated"), ("valid", "status: draft")):
+            self.write(v, f"areas/{name}.md", template.replace("status: draft", status))
+        self.kb("index", cwd=v)
+        self.assertEqual((v / "areas/index.md").read_text(encoding="utf-8").splitlines(), [
+            "## draft", "", "- [valid](/areas/valid.md) - Summary.",
+            "", "## unknown", "",
+            "- [invalid](/areas/invalid.md) - Summary.",
+            "- [list](/areas/list.md) - Summary.",
+            "- [missing](/areas/missing.md) - Summary.",
+            "", "## deprecated", "", "- [old](/areas/old.md) - Summary.",
+        ])
+        self.kb("index", "--check", cwd=v)
+        check = self.kb("check", cwd=v, ok=False)
+        self.assertEqual(check.returncode, 1)
+        self.assertIn("warning areas/missing.md: missing status", check.stdout)
+        for name in ("invalid", "list"):
+            self.assertIn(f"error   areas/{name}.md: status", check.stdout)
+
+    def test_numbered_records_descend_within_each_status_group(self):
+        v = self.init()
+        for folder, kind in (("projects/p/decisions", "Decision"), ("archives/p/facts", "Fact")):
+            for number, status in (("001", "stable"), ("002", "deprecated"), ("003", "draft"),
+                                   ("999", "stable"), ("1000", "deprecated")):
+                text = note(kind, number, "Summary.").replace("status: draft", f"status: {status}")
+                self.write(v, f"{folder}/{number}-entry.md", text)
+        self.kb("index", cwd=v)
+        for folder in ("projects/p/decisions", "archives/p/facts"):
+            listing = (v / folder / "index.md").read_text(encoding="utf-8")
+            self.assertEqual(re.findall(r"^(?:## |- \[)(\w+)", listing, re.M),
+                             ["stable", "999", "001", "draft", "003", "deprecated", "1000", "002"])
+        self.kb("index", "--check", cwd=v)
+
+    @unittest.skipUnless(HAS_GIT, "needs git")
+    def test_hook_groups_notes_by_staged_status(self):
+        v = self.init()
+        path = "areas/a.md"
+        original = note("Area", "A", "Summary.")
+        self.write(v, path, original.replace("status: draft", "status: deprecated"))
+        self.write(v, "areas/b.md", note("Area", "B", "Summary."))
+        self.git(v, "add", path, "areas/b.md")
+        self.write(v, path, original)
+        self.git(v, "commit", "-qm", "Stage a retired area")
+        listing = self.git(v, "show", "HEAD:areas/index.md").stdout
+        self.assertEqual(listing, "## draft\n\n- [b](/areas/b.md) - Summary.\n\n"
+                                  "## deprecated\n\n- [a](/areas/a.md) - Summary.\n")
+        self.kb("index", "--staged", "--check", cwd=v)
+        self.assertIn("stale: areas/index.md", self.kb("index", "--check", cwd=v, ok=False).stdout)
+        self.git(v, "add", path)
+        self.git(v, "commit", "-qm", "Restore the area")
+        listing = self.git(v, "show", "HEAD:areas/index.md").stdout
+        self.assertEqual(listing, "## draft\n\n- [a](/areas/a.md) - Summary.\n- [b](/areas/b.md) - Summary.\n")
         self.kb("index", "--check", cwd=v)
 
     @unittest.skipUnless(HAS_GIT, "needs git")
@@ -1424,14 +1530,14 @@ class TestIndex(KbCase):
     def test_index_leaves_out_what_git_ignores(self):
         v = self.init()
         self.write(v, "areas/shared.md", note("Area", "Shared", "In Git."))
-        self.write(v, "areas/private.md", note("Area", "Private", "Only here."))
+        self.write(v, "areas/private.md", note("Area", "Private", "Only here.").replace("status: draft", "status: deprecated"))
         self.write(v, "daily/2026-12-22.md", note("Daily", "2026-12-22", "Only here."))
         listing = self.write(v, "daily/index.md", "- [old](/daily/old.md)\n")
         with (v / ".gitignore").open("a", encoding="utf-8") as fh:
             fh.write("/daily/\n/areas/private.md\n")
         self.kb("index", cwd=v)
         self.assertNotIn("daily/", (v / "index.md").read_text(encoding="utf-8"))
-        self.assertEqual((v / "areas/index.md").read_text(encoding="utf-8"), "- [shared](/areas/shared.md) - In Git.\n")
+        self.assertEqual((v / "areas/index.md").read_text(encoding="utf-8"), "## draft\n\n- [shared](/areas/shared.md) - In Git.\n")
         self.assertEqual(listing.read_text(encoding="utf-8"), "- [old](/daily/old.md)\n")
         self.kb("index", "--check", cwd=v)
         self.assertNotIn("index is stale", self.kb("check", cwd=v, ok=None).stdout)
@@ -1448,7 +1554,7 @@ class TestIndex(KbCase):
         self.kb("index", cwd=v)
         listing = (v / "areas/index.md").read_text(encoding="utf-8")
         self.assertNotIn("/areas/invalid-", listing)
-        self.assertEqual(listing, "- [number](/areas/number.md) - A string type.\n")
+        self.assertEqual(listing, "## draft\n\n- [number](/areas/number.md) - A string type.\n")
         self.kb("index", "--check", cwd=v)
 
     def test_folded_title_stays_one_index_row_after_refresh(self):
@@ -1611,7 +1717,7 @@ class TestIndex(KbCase):
             self.assertNotIn("book.pdf.md", listing)
             self.assertNotIn("empty/", listing)
         self.assertEqual((page.parent / "index.md").read_text(encoding="utf-8"),
-                         "- [book.pdf](/shelf/collection/volumes/english/book.pdf.md) - Extracted text.\n")
+                         "## draft\n\n- [book.pdf](/shelf/collection/volumes/english/book.pdf.md) - Extracted text.\n")
         self.assertEqual(baseline[v / "index.md"], (v / "index.md").read_bytes())
         page.write_text("Text retained without a type.\n", encoding="utf-8")
         changes = self.kb("index", "--check", cwd=v, ok=False)
@@ -1737,9 +1843,11 @@ class TestIndex(KbCase):
             content = (v / folder / "index.md").read_text(encoding="utf-8")
             self.assertEqual(content.startswith("---"), folder == ".")
             body = content.partition("\n---\n")[2] if folder == "." else content
-            self.assertNotRegex(body, r"(?m)^#{1,6}\s|<!-- Generated")
+            self.assertNotIn("<!-- Generated", body)
             self.assertNotIn("Different title", body)
-            rows = [line for line in body.splitlines() if line.strip()]
+            headings = ["## draft"] if any(not t.endswith("/index.md") for t in targets) else []
+            self.assertEqual(re.findall(r"^#.*", body, re.M), headings)
+            rows = [line for line in body.splitlines() if line.startswith("- ")]
             self.assertEqual(len(rows), len(targets), folder)
             found = [unquote(t) for t in re.findall(r"\]\(/([^)]+)\)", body)]
             self.assertEqual(found, targets, folder)
@@ -1766,6 +1874,7 @@ class TestIndex(KbCase):
         parent = v / "projects/index.md"
         self.assertEqual(parent.read_text(encoding="utf-8").splitlines(), [
             "- [lab/](/projects/lab/index.md)",
+            "", "## draft", "",
             "- [reference](/projects/reference.md) - Project standards.",
         ])
         self.kb("index", "--check", cwd=v)
@@ -1885,7 +1994,8 @@ class TestIndex(KbCase):
         self.kb("index", "--vault", "personal")
         idx = (v / "resources/notes/index.md").read_text(encoding="utf-8")
         self.assertEqual(idx.splitlines(), [
-            f"- [{slug}](/resources/notes/{slug}.md) - Summary." for slug in ("a", "b", "c", "d")
+            "## draft", "",
+            *(f"- [{slug}](/resources/notes/{slug}.md) - Summary." for slug in ("a", "b", "c", "d"))
         ])
         self.assertEqual(idx.count("/resources/notes/a.md"), 1)
         self.assertFalse((v / "resources/mocs").exists())
@@ -1897,12 +2007,12 @@ class TestIndex(KbCase):
         self.assertEqual(self.kb("index", cwd=v).stdout, "")
         self.assertEqual(before, {p: p.read_bytes() for p in v.rglob("index.md")})
 
-    def test_archived_index_sorts_by_filename_even_for_deprecated_and_unlisted_notes(self):
+    def test_archived_index_groups_deprecated_and_unlisted_notes(self):
         v = self.init()
         base = "archives/2026/one"
         for slug in ("a", "b", "c", "d"):
             self.write(v, f"{base}/notes/{slug}.md", note("Report", slug.upper(), "Summary."))
-        self.write(v, f"{base}/notes/old.md", note("Report", "Old", "Summary.",
+        self.write(v, f"{base}/notes/00-old.md", note("Report", "Old", "Summary.",
                    superseded_by=f"/{base}/notes/c.md").replace("status: draft", "status: deprecated"))
         self.write(v, f"{base}/moc.md", note("MOC", "moc", "Overview.",
                    f"## Storage ##\n### Volumes\n- [C](/{base}/notes/c.md)\n- [A](/{base}/notes/a.md)\n"
@@ -1910,7 +2020,9 @@ class TestIndex(KbCase):
         self.kb("index", "--vault", "personal")
         idx = (v / base / "notes/index.md").read_text(encoding="utf-8")
         self.assertEqual(idx.splitlines(), [
-            f"- [{slug}](/{base}/notes/{slug}.md) - Summary." for slug in ("a", "b", "c", "d", "old")
+            "## draft", "",
+            *(f"- [{slug}](/{base}/notes/{slug}.md) - Summary." for slug in ("a", "b", "c", "d")),
+            "", "## deprecated", "", f"- [00-old](/{base}/notes/00-old.md) - Summary.",
         ])
 
     @unittest.skipUnless(HAS_GIT, "git not installed")
@@ -1924,7 +2036,7 @@ class TestIndex(KbCase):
         (v / "resources/notes/a.md").rename(v / "resources/notes/draft.md")
         self.kb("index", "--vault", "personal", "--staged")
         text = (v / "resources/notes/index.md").read_text(encoding="utf-8")
-        self.assertEqual(text, "- [a](/resources/notes/a.md) - Summary.\n")
+        self.assertEqual(text, "## draft\n\n- [a](/resources/notes/a.md) - Summary.\n")
         self.assertNotIn("RPC", text)
         self.assertNotIn("Local edit", text)
         self.assertNotIn("draft.md", text)
@@ -2000,7 +2112,7 @@ class TestIndex(KbCase):
         for base in ("projects/one", "archives/one"):
             self.assertIn("## Cloud\n### DNS", (v / base / "moc.md").read_text(encoding="utf-8"))
             self.assertEqual((v / base / "notes/index.md").read_text(encoding="utf-8"),
-                             f"- [plan](/{base}/notes/plan.md) - Test.\n")
+                             f"## draft\n\n- [plan](/{base}/notes/plan.md) - Test.\n")
 
     @unittest.skipUnless(HAS_GIT, "git not installed")
     def test_report_relocation_allows_only_the_link_destination_in_logs(self):
@@ -2033,6 +2145,7 @@ class TestIndex(KbCase):
         p = (v / "projects/p/index.md").read_text(encoding="utf-8")
         self.assertNotIn("---", p.splitlines()[0])
         self.assertEqual(p.splitlines(), [
+            "## draft", "",
             "- [facts](/projects/p/facts.md) - Findings.",
             "- [overview](/projects/p/overview.md) - Project P.",
             "- [todo](/projects/p/todo.md) - Open work.",
@@ -2049,11 +2162,11 @@ class TestIndex(KbCase):
         old = self.write(v, "areas/index.md", marker + "\n# areas\n\n## Area\n\n- [Old](/areas/old.md)\n")
         self.assertIn("stale: areas/index.md", self.kb("index", "--check", cwd=v, ok=False).stdout)
         self.kb("index", cwd=v)
-        self.assertEqual(old.read_text(encoding="utf-8"), "- [sample](/areas/sample.md) - Purpose.\n")
+        self.assertEqual(old.read_text(encoding="utf-8"), "## draft\n\n- [sample](/areas/sample.md) - Purpose.\n")
         for index in v.rglob("index.md"):
             text = index.read_text(encoding="utf-8")
             self.assertNotIn(marker, text)
-            self.assertNotRegex(text, r"(?m)^#{1,6}\s")
+            self.assertEqual(re.findall(r"^#.*", text, re.M), [] if index.parent == v else ["## draft"])
         self.write(v, "areas/sample.md", note("Area", "Sample area", "Updated."))
         self.kb("index", cwd=v)
         self.assertIn("Updated.", old.read_text(encoding="utf-8"))
@@ -2112,6 +2225,7 @@ class TestIndex(KbCase):
         leaf = v / "resources/notes/index.md"
         text = leaf.read_text(encoding="utf-8")
         self.assertEqual(text.splitlines(), [
+            "## draft", "",
             "- [one](/resources/notes/one.md) - Short study.",
             "- [two.pdf](/resources/notes/two.pdf.md) - Text from `www.example.org`.",
         ])
@@ -2250,7 +2364,7 @@ class TestIndex(KbCase):
         self.assertNotIn("E004", result.stdout)
         self.assertIn("0 error(s), 0 warning(s)", result.stdout)
         path = v / "projects/site/notes/index.md"
-        self.assertEqual(path.read_text(encoding="utf-8"), "- [report](/projects/site/notes/report.md) - Result.\n")
+        self.assertEqual(path.read_text(encoding="utf-8"), "## draft\n\n- [report](/projects/site/notes/report.md) - Result.\n")
         self.write(v, "projects/site/notes/report.md", note("Report", "Report", "Revised result."))
         self.assertEqual(self.kb("index", cwd=v).stdout.strip(), "wrote projects/site/notes/index.md")
         self.kb("index", "--check", cwd=v)
@@ -2283,7 +2397,7 @@ class TestIndex(KbCase):
         self.assertNotIn("/projects/example/", committed)
         self.assertIn("Staged change.", self.git(v, "show", "HEAD:projects/example/index.md").stdout)
         self.assertEqual(self.git(v, "show", "HEAD:projects/example/index.md").stdout,
-                         "- [overview](/projects/example/overview.md) - Staged change.\n")
+                         "## draft\n\n- [overview](/projects/example/overview.md) - Staged change.\n")
         self.assertEqual(root.read_text(encoding="utf-8"), draft)
         self.assertEqual(hand.read_text(encoding="utf-8"), "## Read first\n\nKeep this draft.\n")
         self.kb("index", "--staged", "--check", cwd=v)
@@ -2303,6 +2417,7 @@ class TestIndex(KbCase):
         self.kb("index", cwd=v)
         index = (v / base / "notes/index.md").read_text(encoding="utf-8")
         self.assertEqual(index.splitlines(), [
+            "## draft", "",
             "- [a](/projects/Café/notes/a.md) - A.",
             "- [b](/projects/Café/notes/b.md) - B.",
             "- [z](/projects/Café/notes/z.md) - Z.",
@@ -2363,6 +2478,26 @@ class TestIndex(KbCase):
 
 @unittest.skipUnless(HAS_GIT, "git not installed")
 class TestMv(KbCase):
+    @unittest.skipUnless(HAS_GIT, "needs git")
+    def test_filing_a_drop_preserves_other_inbox_files_and_staged_edits(self):
+        v = self.init()
+        self.write(v, "inbox/paper.md", note("Note", "Paper", "Selected."))
+        other = "inbox/paper.pdf.md"
+        staged = note("Note", "Private", "Keep.", "[paper](/inbox/paper.md)")
+        page = self.write(v, other, staged)
+        self.git(v, "add", "inbox/paper.md", other)
+        self.git(v, "commit", "-qm", "User notes")
+        local = staged.replace("Keep.", "Unstaged.")
+        self.write(v, other, local)
+        self.kb("mv", "inbox/paper.md", "resources/notes/study.md", cwd=v)
+        self.assertFalse((v / "inbox/paper.md").exists())
+        self.assertTrue((v / "resources/notes/study.md").exists())
+        self.assertEqual(page.read_text(encoding="utf-8"), local)
+        self.assertEqual(self.git(v, "show", ":" + other).stdout, staged)
+        self.assertNotIn(other, self.git(v, "diff", "--cached", "--name-only").stdout)
+        self.assertFalse((v / "resources/notes/study.pdf.md").exists())
+        self.kb("index", "--check", cwd=v)
+
     def test_rename_note_with_companions(self):
         v = self.init()
         self.write(v, "resources/notes/paper.md", note("Paper", "Paper", "A paper.",
@@ -2421,7 +2556,7 @@ class TestMv(KbCase):
             self.assertNotIn(f"/{src}/", root)
             self.assertIn("## Storage", (v / dst / "moc.md").read_text(encoding="utf-8"))
             self.assertEqual((v / dst / "notes/index.md").read_text(encoding="utf-8"),
-                             f"- [analysis](/{dst}/notes/analysis.md) - Evidence.\n")
+                             f"## draft\n\n- [analysis](/{dst}/notes/analysis.md) - Evidence.\n")
             for name in ("facts.md", "log.md"):
                 log = v / dst / name
                 original = log.read_text(encoding="utf-8")
@@ -2533,7 +2668,7 @@ class TestFind(KbCase):
         self.assertIn("fa3.md", self.kb("find", "--key", "deadbeef").stdout)
         self.assertIn("kv.md", self.kb("find", "--type", "Note").stdout)
 
-    def test_pending_note_becomes_searchable_only_after_filing(self):
+    def test_user_drop_becomes_searchable_only_after_filing(self):
         v = self.init()
         draft = self.write(v, "inbox/lesson.md", note("Note", "Lesson", "An observation.",
                            "Distinctive phrase", stale_after="2020-01-01"))
@@ -2711,6 +2846,26 @@ class TestVaultRoots(KbCase):
 
 
 class TestSetup(KbCase):
+    def test_agent_writes_directly_and_old_user_block_upgrades(self):
+        v = self.init()
+        rules = (v / "AGENTS.md").read_text(encoding="utf-8")
+        user = self.home / ".codex/AGENTS.md"
+        user.parent.mkdir()
+        user.write_text("# Local rules\n<!-- wiki:begin -->\nSave new notes in the inbox for review.\n"
+                        "<!-- wiki:end -->\nKeep this.\n", encoding="utf-8")
+        self.kb("setup", "--yes")
+        block = self.kb("setup", "--print").stdout
+        self.assertEqual(user.read_text(encoding="utf-8"), "# Local rules\n" + block + "Keep this.\n")
+        for instructions in (block, rules):
+            self.assertIn("including drafts and analysis, directly in the right wiki folder", instructions)
+            self.assertIn("Reserve `inbox/` for material", instructions)
+            self.assertIn("Ingest or discard only the items", instructions)
+            self.assertIn("approval before adding, changing or retiring a decision", instructions)
+            self.assertIn("Save unconfirmed proposals as draft notes", instructions)
+        hook = self.kb("sync", "--hook").stdout
+        self.assertIn("Save agent-written notes directly in the wiki", hook)
+        self.assertIn("Reserve `inbox/` for user drops", hook)
+
     def test_codex_only_user_gets_no_claude_folder(self):
         (self.home / ".codex").mkdir()
         self.kb("setup", "--yes")

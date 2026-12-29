@@ -21,13 +21,15 @@
 
 Drop a paper into `inbox/`. Ask your agent to file it, cite the exact passage, and link it to a project. The PDF stays in `assets/`, its full text stays in a source note, and your interpretation goes in a separate note. You can follow a claim back to a page or use Git to see how your thinking changed.
 
-New notes the agent writes go to `inbox/` for review. Each save gets a local Git commit. Ask to review a draft, then choose which notes to ingest or discard. The agent commits that decision automatically. Only filed notes appear in wiki searches, maps and indexes. Nothing is pushed unless you ask or the vault turns on automatic sync.
+The agent writes notes directly in the wiki, including drafts and analysis. Each save updates relevant maps, indexes and project records and gets a local Git commit. Reserve `inbox/` for notes you write and files or clips you put there. The agent files or discards only the items you choose.
+
+New decisions and changes to existing decisions, including retirement, need your explicit approval. Until then a proposal stays a draft note. Nothing is pushed unless you ask or the vault turns on automatic sync.
 
 ## Try a reading workflow
 
-> I put a paper about spaced recall in my inbox. Keep the original, find the passage on review intervals, and link it to my study plan. Leave your analysis in the inbox for my review.
+> I put a paper about spaced recall in my inbox. Keep the original, find the passage on review intervals, and link it to my study plan. Save your analysis as a separate concept note.
 
-After you approve the drafts for ingestion, the wiki contains the following files.
+The source and analysis are available immediately. If you confirm a change to your study plan, the agent can record the decision too.
 
 | What you can open | What you find |
 | --- | --- |
@@ -45,7 +47,7 @@ Organize actions with **PARA**. Group reusable knowledge with **maps of content*
 ```text
 vault/
 ├── index.md             Start here
-├── inbox/               Material waiting to be filed
+├── inbox/               Your notes, clips and files awaiting selection
 ├── projects/<project>/
 │   ├── overview.md      Goal, scope and maps
 │   ├── todo.md          Questions and tasks by topic, ticked when done
@@ -63,11 +65,11 @@ vault/
 └── daily/               Optional plans and review prompts
 ```
 
-**Find a file.** Start at `index.md`. Each index is a flat list of immediate children. Folders come first, then notes in ascending filename order. Each note link shows the filename without `.md` followed by a short description. A folder appears when it has an eligible typed note anywhere in its tree. Maps and extracts count. Use `wiki.py find <words>` to search across the vault or `rg` to search the text.
+**Find a file.** Start at `index.md`. Each index lists immediate children. Folders come first. The index groups direct notes by `status` under `## stable`, `## draft` and `## deprecated`, skipping empty groups. Even a single group keeps its heading. Within each group, notes follow ascending filename order except for numbered records. Each note link shows the filename without `.md` followed by a short description. A folder appears when it has an eligible typed note anywhere in its tree. Maps and extracts count. Use `wiki.py find <words>` to search across the vault or `rg` to search the text.
 
-**Retired notes.** Keep the original text and sources at the old path. Set `status: deprecated` and point `superseded_by` to the replacement. Active indexes omit retired notes. Historical lists in archives and numbered decision and fact registers stay complete. A search for an old title returns the replacement once. Use `wiki.py find <words> --include-deprecated` to see original matches, or `-[status:deprecated]` in Obsidian Search to exclude retired pages.
+**Retired notes.** Keep the original text and sources at the old path. Set `status: deprecated` and point `superseded_by` to the replacement. Retired notes appear last in every folder index, including archives and numbered decision and fact registers. A search for an old title returns the replacement once. Use `wiki.py find <words> --include-deprecated` to see original matches, or `-[status:deprecated]` in Obsidian Search to exclude retired pages.
 
-**Folder rows.** After adding the first eligible note, run `wiki.py index`. A folder row is just its name and link, for example `- [study/](/projects/study/index.md)`. To say what a folder holds, write it in a note inside it, such as `overview.md`. Later edits to a note’s description update only the index beside it. Moving or retiring the last listed note in a branch removes its generated indexes and folder rows. Preview changes with `wiki.py index --check`.
+**Folder rows.** After adding the first eligible note, run `wiki.py index`. A folder row is just its name and link, for example `- [study/](/projects/study/index.md)`. To say what a folder holds, write it in a note inside it, such as `overview.md`. Later edits to a note’s description update only the index beside it. Retired notes remain listed. Moving the last note out of a branch removes its generated indexes and folder rows. Preview changes with `wiki.py index --check`.
 
 **Browse by subject.** Open `moc.md` in Outline to see topics and nested subtopics. A Kubernetes map might branch into networking and the control plane. `wiki.py check` warns when a map section exceeds 20 direct entries. Set `moc_group_limit` in `.wiki/config.yaml` to change that threshold.
 
@@ -205,6 +207,10 @@ Optional start-of-session sync:
 
 </details>
 
+### Updating the inbox rules
+
+When upgrading an existing installation, review `wiki.py setup --dry-run` and refresh your user-level instructions with `wiki.py setup`. Older vaults may still have their own inbox rule in `AGENTS.md`. The vault’s rule takes precedence and `init` leaves it intact. See [upgrading earlier inbox rules](skills/llm-wiki-para/references/init.md#upgrading-earlier-inbox-rules).
+
 ## First vault
 
 ```sh
@@ -225,7 +231,7 @@ For example, `Python 入门.md` gets `title: "Python 入门"`. Run `wiki.py chec
 
 ## Project history
 
-Questions and tasks are checkboxes in `todo.md`, under a heading per topic, so an editor's outline shows them. Finished items stay in place, ticked. What was done goes into `log.md` under dated headings, newest first, and earlier lines never change. Each decision and each finding is a numbered note of its own in `decisions/` or `facts/`, so its backlinks show what cites it; a generated index lists them newest first. Only a decision's status changes later. `wiki.py check` compares all three with Git history. Projects that keep them in `decisions.md` and `facts.md` still work, and `wiki.py split` converts one. The pre-commit hook checks the staged version. See [projects](skills/llm-wiki-para/references/projects.md).
+Questions and tasks are checkboxes in `todo.md`, under a heading per topic, so an editor's outline shows them. Finished items stay in place, ticked. What was done goes into `log.md` under dated headings, newest first, and earlier lines never change. Each decision and each finding is a numbered note of its own in `decisions/` or `facts/`, so its backlinks show what cites it; a generated index lists them by descending number within each status group. Only a decision's status changes later. `wiki.py check` compares all three with Git history. Projects that keep them in `decisions.md` and `facts.md` still work, and `wiki.py split` converts one. The pre-commit hook checks the staged version. See [projects](skills/llm-wiki-para/references/projects.md).
 
 ## The script
 

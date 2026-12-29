@@ -31,4 +31,4 @@ Test: **if the code were rewritten tomorrow, would this still be true and still 
 | Architecture across repos and services | Comments, design notes for one module |
 | What was learned: papers, benchmarks, conclusions | Changelogs, migration steps |
 
-Link to repo docs without copying them into the vault. When a repo doc describes a lasting decision, cite it in an inbox draft if the decision is missing. [Confirm the decision with the user](projects.md#following-decisions) before adding it to project records.
+Link to repo docs without copying them into the vault. If a lasting decision is missing, cite the repo doc in a draft proposal note under the project’s `notes/` and link it from the project map. [Confirm the decision with the user](projects.md#following-decisions) before adding it to project records.

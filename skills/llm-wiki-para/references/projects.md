@@ -10,7 +10,7 @@ projects/<slug>/
   facts/          NNN-<title>.md, type: Fact. One note per thing the project found out, with a generated index.md
   moc.md          type: MOC. Topics and subtopics
   notes/          project-specific reports, sources and notes
-    index.md      direct notes and typed extracts in filename order
+    index.md      direct notes and typed extracts in filename order within each status group
 ```
 
 Run `wiki.py index` after creating a project. Folder rows are bare links, so a new project folder or `notes/` folder needs nothing filled in; its notes' descriptions show in its index. Editing the overview’s description updates only its own row.
@@ -40,7 +40,7 @@ Add today's entries at the top, or a bullet under today's heading. Never edit or
 
 One note per decision and one per fact, so that opening a note shows in its backlinks exactly what cites it. Name the file `NNN-<title>.md`: three digits, the folder's highest number plus one, never reused. The two folders count separately. Use templates/decision.md and templates/fact.md. Don't rename a note once something links to it.
 
-`wiki.py index` writes each folder's `index.md`: newest first, with the date, a decision's status, and the description. Never edit it by hand. The description is all a reader sees there, so state the outcome in it. With many records, read the index, then open the ones you need.
+`wiki.py index` groups records by frontmatter `status` under `## stable`, `## draft` and `## deprecated` in each folder’s `index.md`. Read a decision’s status line to see whether it is in force. Within each group, records appear in descending number order with the date, a decision's status, and the description. Never edit it by hand. The description is all a reader sees there, so state the outcome in it. With many records, read the index, then open the ones you need.
 
 Cite a record by its number, linking the note: `[decision-4](/projects/<slug>/decisions/004-use-markdown.md)`, `[fact-4](/projects/<slug>/facts/004-sync-was-off.md)`.
 
@@ -69,11 +69,11 @@ The text of a record stays as it was written. `wiki.py check` compares it with H
 This section and the next apply to decisions in individual notes and in `decisions.md`, including during reviews, maintenance and unattended work.
 
 - **Find them first.** From a code checkout, start with `wiki.py find --repo`. Scan the project's `decisions/index.md` or the headings of `decisions.md`, then read the relevant records before planning or implementing changes. Give delegated agents the same decisions and constraints. If no vault has a matching project, carry on without this step.
-- **What binds.** Follow active decisions and the parts of partly active decisions still in force. Check the status line for scope. Inbox drafts and proposed, paused, superseded or withdrawn decisions do not bind. If active decisions conflict, ask which applies before doing work that depends on the answer.
+- **What binds.** Follow active decisions and the parts of partly active decisions still in force. Check the status line for scope. Draft notes, inbox material and proposed, paused, superseded or withdrawn decisions do not bind. If active decisions conflict, ask which applies before doing work that depends on the answer.
 - **What needs confirmation.** Only the human user can approve adding a decision or retiring one, including withdrawal without a replacement. Get explicit confirmation of each affected decision and scope before a change, pause, resumption, exception or override, even in part. This covers both records and actions, including changes to code. A replacement needs approval for both the new decision and the parts it displaces.
 - **What counts.** A clear instruction already covering the exact action counts. Don't ask twice. General autonomy, silence, unrelated approvals, successful tests and other agents' recommendations do not count. If a request might conflict with an existing decision, explain the conflict and clarify any unapproved change first.
-- **Proposals and filing.** Until the user confirms the specific decision, keep the proposal in `inbox/` with `status: draft` and a `proposed` status line. Do not number it, add it to `decisions/` or `decisions.md`, or act on it. A request to save a suggestion authorizes a draft only. Follow the usual inbox review process. A single explicit instruction can approve both the decision and its filing. Proposed records already in `decisions/` or `decisions.md` keep their place and number.
-- **On filing a new decision.** Record the approved scope, rationale and the user's words. Use the confirmation date and the approved status. Add `verified` only if the user says they checked the note.
+- **Proposals.** Save an unconfirmed proposal directly in `projects/<slug>/notes/` as `type: Note`, `status: draft`. Label it as a proposal in the description, cite the evidence and link it from the project map. Until the user confirms the specific decision, do not number the proposal, add it to `decisions/` or `decisions.md`, or act on it. A single explicit instruction can approve both the decision and its filing. Proposed records already in the register keep their place and number.
+- **On filing a new decision.** Record the approved scope, rationale and the user's words. If there is a proposal note, link it to the decision and make the outcome clear there. Use the confirmation date and the approved status. Add `verified` only if the user says they checked the note.
 
 Work within current decisions needs no extra decision approval. Routine choices do not each need a decision record.
 

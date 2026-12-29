@@ -7,7 +7,7 @@
   "globs": ["**/*.md"],
   // Tool settings, originals, unsorted drops and archived work are not linted.
   "ignores": [".wiki/**", "assets/**", "inbox/**", "archives/**", "**/node_modules/**"],
-  // Generated indexes are flat lists without headings.
+  // Generated indexes start with a list or a level-two status heading.
   "overrides": [
     { "filter": ["**/index.md"], "combine": "merge", "config": { "MD041": false } }
   ],
